@@ -1,0 +1,1122 @@
+import { useEffect, useMemo, useState, type KeyboardEvent } from 'react';
+import { useAppStore } from './store/useAppStore';
+import { formatBRL } from './utils/format';
+import type { Goal, Shift, ShiftType } from './types/domain';
+import { buildPlan } from './utils/calculations';
+import { LoginScreen } from './components/LoginScreen';
+import { supabase } from './lib/supabase';
+import type { Session } from '@supabase/supabase-js';
+
+type Step =
+  | 'valor'
+  | 'adicionalPergunta'
+  | 'adicionalNoturno'
+  | 'adicionalFds'
+  | 'imposto'
+  | 'custo'
+  | 'plantoesMesPergunta'
+  | 'plantoesMesQuantidade'
+  | 'aposentadoria'
+  | 'reservaPergunta'
+  | 'reservaAtual'
+  | 'reservaMensal'
+  | 'viagemPergunta'
+  | 'viagemQuantidade'
+  | 'viagemCusto'
+  | 'carroPergunta'
+  | 'carroValor'
+  | 'cursoPergunta'
+  | 'cursoValor'
+  | 'resumo';
+
+const toNum = (v: string) => Number(v.replace(/\D/g, '')) || 0;
+const formatPercent = (value: number) => `${Math.round(value)}%`;
+
+const GOAL_ICONS: Record<string, string> = {
+  aposentadoria: '👴🏻',
+  reserva: '🆘',
+  carro: '🚗',
+  viagem: '✈️',
+  curso: '🎓'
+};
+
+const getGoalIcon = (name: string) => {
+  const normalized = name.toLowerCase();
+  const match = Object.entries(GOAL_ICONS).find(([key]) => normalized.includes(key));
+  return match ? match[1] : '🎯';
+};
+
+function AppMenu({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const tab = useAppStore((s) => s.tab);
+  const setTab = useAppStore((s) => s.setTab);
+
+  const go = (target: 'home' | 'simulacao' | 'plantoes' | 'perfil') => {
+    setTab(target);
+    onClose();
+  };
+
+  return (
+    <>
+      {open && <div className="menu-backdrop" onClick={onClose} />}
+      <aside className={`menu-panel ${open ? 'open' : ''}`}>
+        <button className="menu-close" type="button" aria-label="Fechar menu" onClick={onClose}>×</button>
+        <nav className="menu-links">
+          <button className={`menu-link ${tab === 'home' ? 'active' : ''}`} onClick={() => go('home')}>Home</button>
+          <button className={`menu-link ${tab === 'plantoes' ? 'active' : ''}`} onClick={() => go('plantoes')}>Plantões</button>
+          <button className={`menu-link ${tab === 'simulacao' ? 'active' : ''}`} onClick={() => go('simulacao')}>Simulador</button>
+          <button className={`menu-link ${tab === 'perfil' ? 'active' : ''}`} onClick={() => go('perfil')}>Perfil</button>
+        </nav>
+      </aside>
+    </>
+  );
+}
+
+function Onboarding() {
+  const profile = useAppStore((s) => s.profile);
+  const updateProfile = useAppStore((s) => s.updateProfile);
+  const addGoal = useAppStore((s) => s.addGoal);
+  const addShift = useAppStore((s) => s.addShift);
+  const completeOnboarding = useAppStore((s) => s.completeOnboarding);
+
+  const [hasAdicional, setHasAdicional] = useState<boolean | null>(null);
+  const [hasReserva, setHasReserva] = useState<boolean | null>(null);
+  const [hasPlantoesMes, setHasPlantoesMes] = useState<boolean | null>(null);
+  const [wantsViagem, setWantsViagem] = useState<boolean | null>(null);
+  const [wantsCarro, setWantsCarro] = useState<boolean | null>(null);
+  const [wantsCurso, setWantsCurso] = useState<boolean | null>(null);
+
+  const [reservaAtual, setReservaAtual] = useState(0);
+  const [reservaMensal, setReservaMensal] = useState(0);
+  const [qtdNormalMes, setQtdNormalMes] = useState(0);
+  const [qtdFdsMes, setQtdFdsMes] = useState(0);
+  const [qtdNoturnoMes, setQtdNoturnoMes] = useState(0);
+  const [viagemQuantidade, setViagemQuantidade] = useState(1);
+  const [viagemCusto, setViagemCusto] = useState(0);
+  const [carroValorAnual, setCarroValorAnual] = useState(0);
+  const [cursoMensal, setCursoMensal] = useState(0);
+
+  const steps = useMemo<Step[]>(() => {
+    const base: Step[] = ['valor', 'adicionalPergunta'];
+    if (hasAdicional) {
+      base.push('adicionalNoturno', 'adicionalFds');
+    }
+    base.push('imposto', 'custo', 'plantoesMesPergunta');
+    if (hasPlantoesMes) base.push('plantoesMesQuantidade');
+    base.push('aposentadoria', 'reservaPergunta');
+    if (hasReserva) {
+      base.push('reservaAtual', 'reservaMensal');
+    }
+    base.push('viagemPergunta');
+    if (wantsViagem) base.push('viagemQuantidade', 'viagemCusto');
+    base.push('carroPergunta');
+    if (wantsCarro) base.push('carroValor');
+    base.push('cursoPergunta');
+    if (wantsCurso) base.push('cursoValor');
+    base.push('resumo');
+    return base;
+  }, [hasAdicional, hasReserva, hasPlantoesMes, wantsViagem, wantsCarro, wantsCurso]);
+
+  const [idx, setIdx] = useState(0);
+  const step = steps[idx];
+
+  const onboardingGoalsPreview = useMemo<Goal[]>(() => {
+    const preview: Goal[] = [];
+    if (hasReserva && reservaMensal > 0) {
+      preview.push({
+        id: 'preview-reserva',
+        nome: 'Reserva de emergência',
+        valorAnual: reservaMensal * 12,
+        valorJaTem: reservaAtual,
+        categoria: 'outro'
+      });
+    }
+    if (wantsCarro && carroValorAnual > 0) {
+      preview.push({ id: 'preview-carro', nome: 'Carro', valorAnual: carroValorAnual, categoria: 'carro' });
+    }
+    if (wantsCurso && cursoMensal > 0) {
+      preview.push({ id: 'preview-curso', nome: 'Curso/Estudos', valorAnual: cursoMensal * 12, categoria: 'curso' });
+    }
+    return preview;
+  }, [hasReserva, reservaMensal, reservaAtual, wantsCarro, carroValorAnual, wantsCurso, cursoMensal]);
+
+  const previewPlan = useMemo(() => buildPlan(profile, onboardingGoalsPreview), [profile, onboardingGoalsPreview]);
+
+  const next = () => {
+    if (step === 'resumo') {
+      const createInitialShift = (tipo: ShiftType, count: number) => {
+        for (let i = 0; i < count; i++) {
+          const data = new Date();
+          data.setDate(Math.max(1, data.getDate() - i));
+          addShift({ data: data.toISOString(), tipo });
+        }
+      };
+
+      if (hasPlantoesMes) {
+        createInitialShift('semana', qtdNormalMes);
+        createInitialShift('final_de_semana', qtdFdsMes);
+        createInitialShift('noturno', qtdNoturnoMes);
+      }
+
+      if (hasReserva && reservaMensal > 0) {
+        addGoal({
+          nome: 'Reserva de emergência',
+          valorAnual: reservaMensal * 12,
+          valorJaTem: reservaAtual,
+          categoria: 'outro'
+        });
+      }
+
+      if (wantsCarro && carroValorAnual > 0) {
+        addGoal({ nome: 'Carro', valorAnual: carroValorAnual, categoria: 'carro' });
+      }
+
+      if (wantsCurso && cursoMensal > 0) {
+        addGoal({ nome: 'Curso/Estudos', valorAnual: cursoMensal * 12, categoria: 'curso' });
+      }
+
+      completeOnboarding();
+      return;
+    }
+    setIdx((i) => Math.min(i + 1, steps.length - 1));
+  };
+
+  const prev = () => {
+    setIdx((i) => Math.max(i - 1, 0));
+  };
+
+  const onInputEnter = (e: KeyboardEvent<HTMLInputElement>) => {
+    if (e.key !== 'Enter') return;
+    e.preventDefault();
+    next();
+  };
+
+  return (
+    <div className="screen">
+      <div>
+        <h1 className="hero-title">Olá, {profile.nome}</h1>
+        <p className="hero-subtitle">Vamos montar seu plano financeiro.</p>
+      </div>
+
+      <div className="section surface-card stack">
+        {step === 'valor' && (
+          <>
+            <div className="display">Qual o valor do seu plantão?</div>
+            <input className="input" placeholder="R$" onKeyDown={onInputEnter} onChange={(e) => updateProfile({ valorPlantao: toNum(e.target.value) })} />
+          </>
+        )}
+
+        {step === 'adicionalPergunta' && (
+          <>
+            <div className="display">Recebe adicional noturno e/ou final de semana?</div>
+            <div className="travel-actions">
+              <button className={`btn-choice ${hasAdicional === false ? 'active' : ''}`} onClick={() => { setHasAdicional(false); next(); }}>Não</button>
+              <button className={`btn-choice ${hasAdicional === true ? 'active' : ''}`} onClick={() => { setHasAdicional(true); next(); }}>Sim</button>
+            </div>
+          </>
+        )}
+
+        {step === 'adicionalNoturno' && (
+          <>
+            <div className="display">Qual adicional por plantão noturno?</div>
+            <input className="input" placeholder="R$" onKeyDown={onInputEnter} onChange={(e) => updateProfile({ adicionalNoturno: toNum(e.target.value) })} />
+          </>
+        )}
+
+        {step === 'adicionalFds' && (
+          <>
+            <div className="display">Qual adicional por plantão de final de semana?</div>
+            <input className="input" placeholder="R$" onKeyDown={onInputEnter} onChange={(e) => updateProfile({ adicionalFinalSemana: toNum(e.target.value) })} />
+          </>
+        )}
+
+        {step === 'imposto' && (
+          <>
+            <div className="display">Qual seu % médio de imposto?</div>
+            <input className="input" placeholder="%" defaultValue={profile.impostoPercentual} onKeyDown={onInputEnter} onChange={(e) => updateProfile({ impostoPercentual: toNum(e.target.value) })} />
+          </>
+        )}
+
+        {step === 'custo' && (
+          <>
+            <div className="display">Quanto é seu custo fixo mensal?</div>
+            <input className="input" placeholder="R$" onKeyDown={onInputEnter} onChange={(e) => updateProfile({ custoFixoMensal: toNum(e.target.value) })} />
+          </>
+        )}
+
+        {step === 'plantoesMesPergunta' && (
+          <>
+            <div className="display">Você já fez plantões este mês?</div>
+            <div className="travel-actions">
+              <button className={`btn-choice ${hasPlantoesMes === false ? 'active' : ''}`} onClick={() => { setHasPlantoesMes(false); next(); }}>Não</button>
+              <button className={`btn-choice ${hasPlantoesMes === true ? 'active' : ''}`} onClick={() => { setHasPlantoesMes(true); next(); }}>Sim</button>
+            </div>
+          </>
+        )}
+
+        {step === 'plantoesMesQuantidade' && (
+          <>
+            <div className="display">Quantos plantões já fez neste mês por tipo?</div>
+            <div className="field-group">
+              <label className="field-label">Normal</label>
+              <input className="input" placeholder="Quantidade" onKeyDown={onInputEnter} onChange={(e) => setQtdNormalMes(toNum(e.target.value))} />
+            </div>
+            <div className="field-group">
+              <label className="field-label">Final de semana</label>
+              <input className="input" placeholder="Quantidade" onKeyDown={onInputEnter} onChange={(e) => setQtdFdsMes(toNum(e.target.value))} />
+            </div>
+            <div className="field-group">
+              <label className="field-label">Noturno</label>
+              <input className="input" placeholder="Quantidade" onKeyDown={onInputEnter} onChange={(e) => setQtdNoturnoMes(toNum(e.target.value))} />
+            </div>
+          </>
+        )}
+
+        {step === 'aposentadoria' && (
+          <>
+            <div className="display">Quanto quer guardar por mês para aposentadoria?</div>
+            <input className="input" placeholder="R$" onKeyDown={onInputEnter} onChange={(e) => updateProfile({ aposentadoriaMensal: toNum(e.target.value) })} />
+          </>
+        )}
+
+        {step === 'reservaPergunta' && (
+          <>
+            <div className="display">Já tem reserva de emergência?</div>
+            <div className="travel-actions">
+              <button className={`btn-choice ${hasReserva === false ? 'active' : ''}`} onClick={() => { setHasReserva(false); next(); }}>Não</button>
+              <button className={`btn-choice ${hasReserva === true ? 'active' : ''}`} onClick={() => { setHasReserva(true); next(); }}>Sim</button>
+            </div>
+          </>
+        )}
+
+        {step === 'reservaAtual' && (
+          <>
+            <div className="display">Quanto você já tem guardado?</div>
+            <input className="input" placeholder="R$" onKeyDown={onInputEnter} onChange={(e) => setReservaAtual(toNum(e.target.value))} />
+          </>
+        )}
+
+        {step === 'reservaMensal' && (
+          <>
+            <div className="display">Quanto quer guardar por mês para reserva?</div>
+            <input className="input" placeholder="R$" onKeyDown={onInputEnter} onChange={(e) => setReservaMensal(toNum(e.target.value))} />
+          </>
+        )}
+
+        {step === 'viagemPergunta' && (
+          <>
+            <div className="display">Quer guardar para viagens?</div>
+            <div className="travel-actions">
+              <button className={`btn-choice ${wantsViagem === false ? 'active' : ''}`} onClick={() => { setWantsViagem(false); updateProfile({ viagemAnual: 0 }); next(); }}>Não</button>
+              <button className={`btn-choice ${wantsViagem === true ? 'active' : ''}`} onClick={() => { setWantsViagem(true); next(); }}>Sim</button>
+            </div>
+          </>
+        )}
+
+        {step === 'viagemQuantidade' && (
+          <>
+            <div className="display">Quantas viagens por ano você quer fazer?</div>
+            <input
+              className="input"
+              placeholder="Ex: 2"
+              onKeyDown={onInputEnter}
+              onChange={(e) => setViagemQuantidade(Math.max(toNum(e.target.value), 1))}
+            />
+          </>
+        )}
+
+        {step === 'viagemCusto' && (
+          <>
+            <div className="display">
+              {viagemQuantidade > 1
+                ? 'Quanto custa cada viagem, em média?'
+                : 'Quanto custa a viagem?'}
+            </div>
+            <input
+              className="input"
+              placeholder="R$"
+              onKeyDown={onInputEnter}
+              onChange={(e) => {
+                const custo = toNum(e.target.value);
+                setViagemCusto(custo);
+                updateProfile({ viagemAnual: custo * Math.max(viagemQuantidade, 1) });
+              }}
+            />
+          </>
+        )}
+
+        {step === 'carroPergunta' && (
+          <>
+            <div className="display">Quer guardar para carro?</div>
+            <div className="travel-actions">
+              <button className={`btn-choice ${wantsCarro === false ? 'active' : ''}`} onClick={() => { setWantsCarro(false); next(); }}>Não</button>
+              <button className={`btn-choice ${wantsCarro === true ? 'active' : ''}`} onClick={() => { setWantsCarro(true); next(); }}>Sim</button>
+            </div>
+          </>
+        )}
+
+        {step === 'carroValor' && (
+          <>
+            <div className="display">Quanto precisa para o carro no ano?</div>
+            <input className="input" placeholder="R$" onKeyDown={onInputEnter} onChange={(e) => setCarroValorAnual(toNum(e.target.value))} />
+          </>
+        )}
+
+        {step === 'cursoPergunta' && (
+          <>
+            <div className="display">Pretende guardar para curso/estudos?</div>
+            <div className="travel-actions">
+              <button className={`btn-choice ${wantsCurso === false ? 'active' : ''}`} onClick={() => { setWantsCurso(false); next(); }}>Não</button>
+              <button className={`btn-choice ${wantsCurso === true ? 'active' : ''}`} onClick={() => { setWantsCurso(true); next(); }}>Sim</button>
+            </div>
+          </>
+        )}
+
+        {step === 'cursoValor' && (
+          <>
+            <div className="display">Quanto quer guardar por mês para curso?</div>
+            <input className="input" placeholder="R$" onKeyDown={onInputEnter} onChange={(e) => setCursoMensal(toNum(e.target.value))} />
+          </>
+        )}
+
+              {step === 'resumo' && (
+          <>
+            <div className="display">Resumo do seu plano:</div>
+            <div className="kpi-grid">
+              <div className="kpi"><div className="kpi-label">Custo total no ano</div><div className="kpi-value">{formatBRL(previewPlan.orcamentoAnualNecessario)}</div></div>
+              <div className="kpi"><div className="kpi-label">Plantões até fim do ano</div><div className="kpi-value">{previewPlan.plantoesAno}</div></div>
+              <div className="kpi"><div className="kpi-label">Média por mês ({previewPlan.mesesRestantesAno} meses)</div><div className="kpi-value">{previewPlan.plantoesMes}</div></div>
+            </div>
+          </>
+        )}
+      </div>
+
+      <div className="step-footer">
+        <div className="step-footer-left">
+          {idx > 0 && <button className="btn-step-back" onClick={prev}>Voltar</button>}
+          <span className="progress-pill">{idx + 1}/{steps.length}</span>
+        </div>
+        <button className="btn-main step-action" onClick={next}>{step === 'resumo' ? 'Concluir' : 'Continuar'}</button>
+      </div>
+    </div>
+  );
+}
+
+function Home() {
+  const profile = useAppStore((s) => s.profile);
+  const shifts = useAppStore((s) => s.shifts);
+  const plan = useAppStore((s) => s.plan);
+  const addShift = useAppStore((s) => s.addShift);
+  const [open, setOpen] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [date, setDate] = useState(new Date().toISOString().slice(0, 10));
+  const [type, setType] = useState<ShiftType>('semana');
+  const [view, setView] = useState<'mes' | 'ano'>('mes');
+  const [year, month, day] = date.split('-').map(Number);
+  const currentYear = new Date().getFullYear();
+  const years = Array.from({ length: 7 }, (_, i) => currentYear - 2 + i);
+  const daysInMonth = new Date(year, month, 0).getDate();
+  const days = Array.from({ length: daysInMonth }, (_, i) => i + 1);
+
+  const updateDatePart = (nextYear: number, nextMonth: number, nextDay: number) => {
+    const maxDay = new Date(nextYear, nextMonth, 0).getDate();
+    const safeDay = Math.min(nextDay, maxDay);
+    const iso = `${String(nextYear).padStart(4, '0')}-${String(nextMonth).padStart(2, '0')}-${String(safeDay).padStart(2, '0')}`;
+    setDate(iso);
+  };
+
+  const now = new Date();
+  const completedMonth = shifts.filter((x) => {
+    const d = new Date(x.data);
+    return x.concluido && d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear();
+  }).length;
+  const completedYear = shifts.filter((x) => x.concluido && new Date(x.data).getFullYear() === now.getFullYear()).length;
+
+  const target = view === 'mes' ? plan.plantoesMes : plan.plantoesAno;
+  const completed = view === 'mes' ? completedMonth : completedYear;
+  const progress = target <= 0 ? 0 : Math.min((completed / target) * 100, 100);
+  const remaining = Math.max(target - completed, 0);
+  const periodLabel = view === 'mes' ? 'mês' : 'ano';
+
+  return (
+    <>
+      <div className="screen home-screen unified-screen">
+        <div className="home-top">
+          <div>
+            <h1 className="home-greeting">Olá, <strong>{profile.nome}</strong></h1>
+            <p className="home-subtitle">Como está sua meta.</p>
+          </div>
+          <button className="home-menu" type="button" aria-label="Abrir menu" onClick={() => setMenuOpen(true)}>
+            <span />
+            <span />
+            <span />
+          </button>
+        </div>
+
+        <div className="home-controls surface-card">
+          <div className="home-controls-head">
+            <div className="home-view-select-wrap">
+              <select className="home-view-select" value={view} onChange={(e) => setView(e.target.value as 'mes' | 'ano')}>
+                <option value="mes">Este mês</option>
+                <option value="ano">Este ano</option>
+              </select>
+              <span className="home-view-caret">⌄</span>
+            </div>
+            <div className="home-chip"><strong>{completed}</strong> plantões</div>
+          </div>
+          <div className="home-inline-progress">
+            <div className="home-inline-track">
+              <div className="home-inline-fill" style={{ width: `${Math.min(progress, 100)}%` }} />
+            </div>
+            <div className="home-inline-label">{Math.round(progress)}% da meta</div>
+          </div>
+        </div>
+
+        <div className="home-message surface-card">
+          {progress >= 100 ? (
+            <>
+              <div className="home-title-strong">Parabéns!</div>
+              <div>Você bateu a meta de plantões do {periodLabel}.</div>
+            </>
+          ) : (
+            <>
+              <div>Ainda faltam</div>
+              <div className="home-title-strong">{remaining} plantões</div>
+              <div>para você bater</div>
+              <div>a meta do {periodLabel}.</div>
+            </>
+          )}
+        </div>
+
+        <div className="home-footer">
+          <div className="home-percent">
+            <span className="home-percent-number">{Math.round(progress)}</span>
+            <span className="home-percent-symbol">%</span>
+          </div>
+        </div>
+
+        <button className="fab" onClick={() => setOpen(true)}><span className="fab-plus">+</span></button>
+        <div className="home-progress-bottom-track">
+          <div className="home-progress-bottom" style={{ width: `${Math.min(progress, 100)}%` }} />
+        </div>
+
+        {open && (
+          <div className="modal-overlay" onClick={() => setOpen(false)}>
+            <div className="modal" onClick={(e) => e.stopPropagation()}>
+              <h3 className="modal-title">Registrar plantão</h3>
+              <div className="stack">
+                <div className="date-select-row">
+                  <select className="select" value={day} onChange={(e) => updateDatePart(year, month, Number(e.target.value))}>
+                    {days.map((d) => (
+                      <option key={d} value={d}>{String(d).padStart(2, '0')}</option>
+                    ))}
+                  </select>
+                  <select className="select" value={month} onChange={(e) => updateDatePart(year, Number(e.target.value), day)}>
+                    {Array.from({ length: 12 }, (_, i) => i + 1).map((m) => (
+                      <option key={m} value={m}>{String(m).padStart(2, '0')}</option>
+                    ))}
+                  </select>
+                  <select className="select" value={year} onChange={(e) => updateDatePart(Number(e.target.value), month, day)}>
+                    {years.map((y) => (
+                      <option key={y} value={y}>{y}</option>
+                    ))}
+                  </select>
+                </div>
+                <select className="select" value={type} onChange={(e) => setType(e.target.value as ShiftType)}>
+                  <option value="semana">normal</option>
+                  <option value="final_de_semana">final de semana</option>
+                  <option value="noturno">noturno</option>
+                </select>
+                <button
+                  className="btn-main"
+                  onClick={() => {
+                    addShift({ data: new Date(date).toISOString(), tipo: type });
+                    setOpen(false);
+                  }}
+                >
+                  Salvar
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
+      <AppMenu open={menuOpen} onClose={() => setMenuOpen(false)} />
+    </>
+  );
+}
+
+function buildGoalProgress(goals: Goal[], availableAmount: number) {
+  let remaining = Math.max(availableAmount, 0);
+  return goals.map((goal) => {
+    const inicial = Math.max(goal.valorJaTem ?? 0, 0);
+    const requiredFromIncome = Math.max(goal.valorAnual - inicial, 0);
+    const coveredByIncome = Math.min(remaining, requiredFromIncome);
+    remaining -= coveredByIncome;
+
+    const guardado = inicial + coveredByIncome;
+    const faltam = Math.max(goal.valorAnual - guardado, 0);
+    return { goal, guardado, faltam };
+  });
+}
+
+function Metas() {
+  const profile = useAppStore((s) => s.profile);
+  const goals = useAppStore((s) => s.goals);
+  const shifts = useAppStore((s) => s.shifts);
+  const plan = useAppStore((s) => s.plan);
+  const [menuOpen, setMenuOpen] = useState(false);
+
+  const nowYear = new Date().getFullYear();
+  const liquidFactor = 1 - Math.min(Math.max(profile.impostoPercentual, 0), 100) / 100;
+  const annualIncome = shifts
+    .filter((s) => s.concluido && new Date(s.data).getFullYear() === nowYear)
+    .reduce((sum, s) => sum + s.valor * liquidFactor, 0);
+
+  const fixedAnnual = profile.custoFixoMensal * 12;
+  const availableForGoals = Math.max(annualIncome - fixedAnnual, 0);
+
+  const objetivos: Goal[] = [
+    ...(profile.aposentadoriaMensal > 0
+      ? [{ id: 'objetivo-aposentadoria', nome: 'Aposentadoria', valorAnual: profile.aposentadoriaMensal * 12, categoria: 'outro' as const }]
+      : []),
+    ...(profile.viagemAnual > 0
+      ? [{ id: 'objetivo-viagem', nome: 'Viagens', valorAnual: profile.viagemAnual, categoria: 'outro' as const }]
+      : []),
+    ...goals
+  ];
+
+  const progressByGoal = buildGoalProgress(objetivos, availableForGoals);
+
+  return (
+    <>
+      <div className="screen objetivos-screen unified-screen">
+        <div className="home-top">
+          <div>
+            <h1 className="objetivos-title">Olá, <strong>{profile.nome}</strong></h1>
+            <p className="objetivos-subtitle">Como estão seus objetivos.</p>
+          </div>
+          <button className="home-menu" type="button" aria-label="Abrir menu" onClick={() => setMenuOpen(true)}>
+            <span />
+            <span />
+            <span />
+          </button>
+        </div>
+
+        <div className="objetivos-list section">
+          {progressByGoal.length === 0 && <div className="goal-empty">Seus objetivos vao aparecer aqui apos o onboarding.</div>}
+          {progressByGoal.map(({ goal, guardado, faltam }) => (
+            <article key={goal.id} className="goal-progress-item surface-card">
+              <div className="goal-progress-head">
+                <h3>{getGoalIcon(goal.nome)} {goal.nome}</h3>
+              </div>
+              <div className="goal-values-grid">
+                <div className="goal-value-box">
+                  <div className="goal-value-label">Guardado</div>
+                  <div className="goal-value-amount">{formatBRL(guardado)}</div>
+                </div>
+                <div className="goal-value-box">
+                  <div className="goal-value-label">Meta</div>
+                  <div className="goal-value-amount">{formatBRL(goal.valorAnual)}</div>
+                </div>
+                <div className="goal-value-box">
+                  <div className="goal-value-label">Faltam</div>
+                  <div className="goal-value-amount">{formatBRL(faltam)}</div>
+                </div>
+              </div>
+              <div className="goal-shifts-note">
+                Equivale a {plan.valorLiquidoPlantao > 0 ? (guardado / plan.valorLiquidoPlantao).toFixed(1) : '0.0'} plantões líquidos.
+              </div>
+            </article>
+          ))}
+        </div>
+      </div>
+      <AppMenu open={menuOpen} onClose={() => setMenuOpen(false)} />
+    </>
+  );
+}
+
+function Simulacao() {
+  const runScenario = useAppStore((s) => s.runScenario);
+  const clearSimulation = useAppStore((s) => s.clearSimulation);
+  const simulation = useAppStore((s) => s.simulation);
+  const [value, setValue] = useState('');
+  const [menuOpen, setMenuOpen] = useState(false);
+  const simulatedValue = Number(value.replace(',', '.')) || 0;
+
+  useEffect(() => {
+    clearSimulation();
+    setValue('');
+    return () => {
+      clearSimulation();
+      setValue('');
+    };
+  }, [clearSimulation]);
+
+  return (
+    <>
+      <div className="screen content-screen">
+        <div className="home-top">
+          <div className="simulacao-title">E se seu plantão <strong>valesse</strong> mais?</div>
+          <button className="home-menu" type="button" aria-label="Abrir menu" onClick={() => setMenuOpen(true)}>
+            <span />
+            <span />
+            <span />
+          </button>
+        </div>
+        <div className="surface-card section stack">
+          <input
+            className="input"
+            type="number"
+            inputMode="decimal"
+            min="0"
+            step="0.01"
+            placeholder="Novo valor do plantão"
+            value={value}
+            onChange={(e) => setValue(e.target.value)}
+          />
+          <button className="btn-main" onClick={() => runScenario(simulatedValue)}>Simular</button>
+        </div>
+        {simulation && (
+          <div className="sim-result section">
+            <div className="sim-result-main">
+              <div className="sim-result-label">Se passar a ganhar {formatBRL(simulation.valorPlantaoSimulado)}</div>
+              <div className="sim-result-value">{simulation.plantoesAnoSimulado} plantões até dezembro</div>
+            </div>
+
+            <div className="sim-result-grid">
+              <div className="sim-result-kpi">
+                <div className="sim-result-kpi-label">Economia anual</div>
+                <div className="sim-result-kpi-value">{simulation.economiaPlantoesAno} plantões</div>
+              </div>
+              <div className="sim-result-kpi">
+                <div className="sim-result-kpi-label">Redução mensal</div>
+                <div className="sim-result-kpi-value">{simulation.economiaPlantoesMes} plantões</div>
+              </div>
+              <div className="sim-result-kpi">
+                <div className="sim-result-kpi-label">Liberdade ganha</div>
+                <div className="sim-result-kpi-value">{formatPercent(simulation.liberdadePercentual)}</div>
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
+      <AppMenu open={menuOpen} onClose={() => setMenuOpen(false)} />
+    </>
+  );
+}
+
+function Plantoes() {
+  const shifts = useAppStore((s) => s.shifts);
+  const plan = useAppStore((s) => s.plan);
+  const updateShift = useAppStore((s) => s.updateShift);
+  const removeShift = useAppStore((s) => s.removeShift);
+  const profile = useAppStore((s) => s.profile);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [chartMode, setChartMode] = useState<'ano' | 'mes'>('ano');
+  const now = new Date();
+  const [selectedYearAnnual, setSelectedYearAnnual] = useState(now.getFullYear());
+  const [selectedYearMonthly, setSelectedYearMonthly] = useState(now.getFullYear());
+  const [selectedMonthMonthly, setSelectedMonthMonthly] = useState(now.getMonth());
+  const [typeFilter, setTypeFilter] = useState<'todos' | ShiftType>('todos');
+  const [editing, setEditing] = useState<Shift | null>(null);
+  const [editDate, setEditDate] = useState('');
+  const [editType, setEditType] = useState<ShiftType>('semana');
+  const [editValue, setEditValue] = useState('');
+
+  const completedShifts = shifts.filter((s) => s.concluido);
+  const monthShort = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
+  const years = Array.from(
+    new Set([now.getFullYear(), ...completedShifts.map((s) => new Date(s.data).getFullYear())])
+  ).sort((a, b) => b - a);
+  const annualYearShifts = completedShifts.filter((s) => new Date(s.data).getFullYear() === selectedYearAnnual);
+  const monthlyYearShifts = completedShifts.filter((s) => new Date(s.data).getFullYear() === selectedYearMonthly);
+
+  const annualBars = Array.from({ length: 12 }, (_, month) => {
+    const count = annualYearShifts.filter((s) => new Date(s.data).getMonth() === month).length;
+    return {
+      label: `${month + 1}`.padStart(2, '0'),
+      count
+    };
+  });
+
+  const monthlyShifts = monthlyYearShifts.filter((s) => new Date(s.data).getMonth() === selectedMonthMonthly);
+  const monthlyBars = Array.from({ length: 5 }, (_, index) => {
+    const start = index * 7 + 1;
+    const end = index === 4 ? 31 : start + 6;
+    const count = monthlyShifts.filter((s) => {
+      const day = new Date(s.data).getDate();
+      return day >= start && day <= end;
+    }).length;
+    return {
+      label: `S${index + 1}`,
+      count
+    };
+  });
+
+  const chartBars = chartMode === 'ano' ? annualBars : monthlyBars;
+  const maxCount = Math.max(...chartBars.map((b) => b.count), 1);
+
+  const comparativoMensal = Array.from({ length: 12 }, (_, month) => {
+    const realizado = annualYearShifts.filter((s) => new Date(s.data).getMonth() === month).length;
+    return {
+      label: monthShort[month],
+      realizado,
+      meta: plan.plantoesMes
+    };
+  });
+
+  const weeksInSelectedMonth = Math.ceil(new Date(selectedYearMonthly, selectedMonthMonthly + 1, 0).getDate() / 7);
+  const metaSemanal = Math.ceil(plan.plantoesMes / Math.max(weeksInSelectedMonth, 1));
+  const comparativoSemanal = monthlyBars.map((item, index) => ({
+    label: `sem ${index + 1}`,
+    realizado: item.count,
+    meta: metaSemanal
+  }));
+  const comparativo = chartMode === 'ano' ? comparativoMensal : comparativoSemanal;
+
+  const filteredTable = [...monthlyShifts]
+    .filter((s) => (typeFilter === 'todos' ? true : s.tipo === typeFilter))
+    .sort((a, b) => new Date(b.data).getTime() - new Date(a.data).getTime());
+
+  const totalNoFiltro = filteredTable.length;
+  const totalValorFiltro = filteredTable.reduce((sum, s) => sum + s.valor, 0);
+
+  const openEdit = (shift: Shift) => {
+    setEditing(shift);
+    setEditDate(new Date(shift.data).toISOString().slice(0, 10));
+    setEditType(shift.tipo);
+    setEditValue(String(shift.valor));
+  };
+
+  const saveEdit = () => {
+    if (!editing) return;
+    updateShift(editing.id, {
+      data: new Date(editDate).toISOString(),
+      tipo: editType,
+      valor: toNum(editValue)
+    });
+    setEditing(null);
+  };
+
+  const applySuggestedValue = () => {
+    const base = profile.valorPlantao;
+    const extra = editType === 'noturno' ? profile.adicionalNoturno : editType === 'final_de_semana' ? profile.adicionalFinalSemana : 0;
+    setEditValue(String(base + extra));
+  };
+
+  return (
+    <>
+      <div className="screen content-screen">
+        <div className="home-top">
+          <div>
+            <h1 className="display">Plantões</h1>
+            <p className="hero-subtitle">Dashboard de registros</p>
+          </div>
+          <button className="home-menu" type="button" aria-label="Abrir menu" onClick={() => setMenuOpen(true)}>
+            <span />
+            <span />
+            <span />
+          </button>
+        </div>
+
+        <div className="surface-card section stack">
+          <div className="plantoes-head-row">
+            <div className="plantoes-toggle">
+              <button className={`btn-chip ${chartMode === 'ano' ? 'active' : ''}`} onClick={() => setChartMode('ano')}>Anual</button>
+              <button className={`btn-chip ${chartMode === 'mes' ? 'active' : ''}`} onClick={() => setChartMode('mes')}>Mensal</button>
+            </div>
+            {chartMode === 'ano' ? (
+              <select className="select plantoes-month-select" value={selectedYearAnnual} onChange={(e) => setSelectedYearAnnual(Number(e.target.value))}>
+                {years.map((y) => (
+                  <option key={y} value={y}>{y}</option>
+                ))}
+              </select>
+            ) : (
+              <div className="plantoes-period-row">
+                <select className="select plantoes-month-select" value={selectedYearMonthly} onChange={(e) => setSelectedYearMonthly(Number(e.target.value))}>
+                  {years.map((y) => (
+                    <option key={y} value={y}>{y}</option>
+                  ))}
+                </select>
+                <select className="select plantoes-month-select" value={selectedMonthMonthly} onChange={(e) => setSelectedMonthMonthly(Number(e.target.value))}>
+                  {Array.from({ length: 12 }, (_, m) => (
+                    <option key={m} value={m}>{new Date(2000, m, 1).toLocaleDateString('pt-BR', { month: 'long' })}</option>
+                  ))}
+                </select>
+              </div>
+            )}
+          </div>
+
+          <div className="chart-card">
+            <div className="chart-bars" style={{ gridTemplateColumns: `repeat(${chartBars.length}, minmax(0, 1fr))` }}>
+              {chartBars.map((bar) => (
+                <div key={bar.label} className="chart-bar-col">
+                  <div className="chart-bar-value">{bar.count}</div>
+                  <div className="chart-bar-track">
+                    <div className="chart-bar-fill" style={{ height: `${(bar.count / maxCount) * 100}%` }} />
+                  </div>
+                  <div className="chart-bar-label">{bar.label}</div>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <div className="plantoes-summary">
+            <div className="kpi"><div className="kpi-label">Plantões</div><div className="kpi-value">{totalNoFiltro}</div></div>
+            <div className="kpi"><div className="kpi-label">Receita</div><div className="kpi-value">{formatBRL(totalValorFiltro)}</div></div>
+          </div>
+        </div>
+
+        <div className="surface-card section stack">
+          <div className="kpi-label">
+            {chartMode === 'ano'
+              ? `Comparativo realizado x meta por mês (${selectedYearAnnual})`
+              : `Comparativo realizado x meta por semana (${monthShort[selectedMonthMonthly]}/${selectedYearMonthly})`}
+          </div>
+          <div className="compare-list">
+            {comparativo.map((item) => (
+              <div key={item.label} className="compare-row">
+                <div className="compare-month">{item.label}</div>
+                <div className="compare-track">
+                  <div
+                    className="compare-realizado"
+                    style={{ width: `${item.meta > 0 ? Math.min((item.realizado / item.meta) * 100, 100) : 0}%` }}
+                  />
+                </div>
+                <div className="compare-text">{item.realizado} / {item.meta}</div>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        <div className="surface-card section stack">
+          <div className="plantoes-filter-row">
+            <select className="select" value={typeFilter} onChange={(e) => setTypeFilter(e.target.value as 'todos' | ShiftType)}>
+              <option value="todos">Todos os tipos</option>
+              <option value="semana">Normal</option>
+              <option value="final_de_semana">Final de semana</option>
+              <option value="noturno">Noturno</option>
+              <option value="extra">Extra</option>
+            </select>
+          </div>
+
+          <div className="shifts-table">
+            <div className="shifts-row shifts-head">
+              <div>Data</div>
+              <div>Tipo</div>
+              <div>Valor</div>
+              <div>Ações</div>
+            </div>
+            {filteredTable.length === 0 && <div className="shifts-empty">Nenhum plantão no filtro selecionado.</div>}
+            {filteredTable.map((shift) => (
+              <div key={shift.id} className="shifts-row">
+                <div>{new Date(shift.data).toLocaleDateString('pt-BR')}</div>
+                <div>{shift.tipo === 'semana' ? 'Normal' : shift.tipo === 'final_de_semana' ? 'Final de semana' : shift.tipo === 'noturno' ? 'Noturno' : 'Extra'}</div>
+                <div>{formatBRL(shift.valor)}</div>
+                <div className="row-actions">
+                  <button className="row-link" onClick={() => openEdit(shift)}>Editar</button>
+                  <button className="row-link danger" onClick={() => removeShift(shift.id)}>Excluir</button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+      <AppMenu open={menuOpen} onClose={() => setMenuOpen(false)} />
+
+      {editing && (
+        <div className="modal-overlay" onClick={() => setEditing(null)}>
+          <div className="modal" onClick={(e) => e.stopPropagation()}>
+            <h3 className="modal-title">Editar plantão</h3>
+            <div className="stack">
+              <input className="input" type="date" value={editDate} onChange={(e) => setEditDate(e.target.value)} />
+              <select className="select" value={editType} onChange={(e) => setEditType(e.target.value as ShiftType)}>
+                <option value="semana">Normal</option>
+                <option value="final_de_semana">Final de semana</option>
+                <option value="noturno">Noturno</option>
+                <option value="extra">Extra</option>
+              </select>
+              <input className="input" placeholder="Valor" value={editValue} onChange={(e) => setEditValue(e.target.value)} />
+              <button className="btn-secondary" onClick={applySuggestedValue}>Usar valor sugerido do tipo</button>
+              <button className="btn-main" onClick={saveEdit}>Salvar</button>
+            </div>
+          </div>
+        </div>
+      )}
+    </>
+  );
+}
+
+function Perfil() {
+  const profile = useAppStore((s) => s.profile);
+  const plan = useAppStore((s) => s.plan);
+  const updateProfile = useAppStore((s) => s.updateProfile);
+  const restartOnboarding = useAppStore((s) => s.restartOnboarding);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [editOpen, setEditOpen] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
+  const [nome, setNome] = useState(profile.nome);
+  const [valorPlantao, setValorPlantao] = useState(String(profile.valorPlantao || ''));
+  const [adicionalNoturno, setAdicionalNoturno] = useState(String(profile.adicionalNoturno || ''));
+  const [adicionalFds, setAdicionalFds] = useState(String(profile.adicionalFinalSemana || ''));
+  const [imposto, setImposto] = useState(String(profile.impostoPercentual || ''));
+
+  const salvarPerfil = () => {
+    updateProfile({
+      nome: nome.trim() || profile.nome,
+      valorPlantao: toNum(valorPlantao),
+      adicionalNoturno: toNum(adicionalNoturno),
+      adicionalFinalSemana: toNum(adicionalFds),
+      impostoPercentual: toNum(imposto)
+    });
+    setEditOpen(false);
+  };
+
+  const signOut = async () => {
+    if (!supabase || signingOut) return;
+    setSigningOut(true);
+    await supabase.auth.signOut();
+    setSigningOut(false);
+  };
+
+  return (
+    <>
+      <div className="screen content-screen">
+        <div className="home-top">
+          <div>
+            <h1 className="display">Perfil</h1>
+            <p className="hero-subtitle">Seus principais indicadores</p>
+          </div>
+          <button className="home-menu" type="button" aria-label="Abrir menu" onClick={() => setMenuOpen(true)}>
+            <span />
+            <span />
+            <span />
+          </button>
+        </div>
+
+        <div className="kpi-grid section">
+          <div className="kpi"><div className="kpi-label">Nome</div><div className="kpi-value">{profile.nome}</div></div>
+          <div className="kpi"><div className="kpi-label">Plantao base</div><div className="kpi-value">{formatBRL(profile.valorPlantao)}</div></div>
+          <div className="kpi"><div className="kpi-label">Imposto médio</div><div className="kpi-value">{profile.impostoPercentual}%</div></div>
+          <div className="kpi"><div className="kpi-label">Custo total no ano</div><div className="kpi-value">{formatBRL(plan.orcamentoAnualNecessario)}</div></div>
+          <div className="kpi"><div className="kpi-label">Falta até dezembro</div><div className="kpi-value">{formatBRL(plan.orcamentoRestanteAteFimAno)}</div></div>
+          <div className="kpi"><div className="kpi-label">Plantões até fim do ano</div><div className="kpi-value">{plan.plantoesAno}</div></div>
+        </div>
+
+        <div className="stack section">
+          <button className="btn-main" onClick={() => setEditOpen(true)}>Editar perfil</button>
+          <button className="btn-secondary" onClick={restartOnboarding}>Refazer questionário</button>
+          <button className="btn-secondary" onClick={signOut} disabled={signingOut}>{signingOut ? 'Saindo...' : 'Sair'}</button>
+        </div>
+      </div>
+      <AppMenu open={menuOpen} onClose={() => setMenuOpen(false)} />
+
+      {editOpen && (
+        <div className="modal-overlay" onClick={() => setEditOpen(false)}>
+          <div className="modal" onClick={(e) => e.stopPropagation()}>
+            <h3 className="modal-title">Editar perfil</h3>
+            <div className="stack">
+              <div className="field-group">
+                <label className="field-label">Nome</label>
+                <input className="input" placeholder="Nome" value={nome} onChange={(e) => setNome(e.target.value)} />
+              </div>
+              <div className="field-group">
+                <label className="field-label">Plantao base</label>
+                <input className="input" placeholder="Plantao base" value={valorPlantao} onChange={(e) => setValorPlantao(e.target.value)} />
+              </div>
+              <div className="field-group">
+                <label className="field-label">Adicional noturno</label>
+                <input className="input" placeholder="Adicional noturno" value={adicionalNoturno} onChange={(e) => setAdicionalNoturno(e.target.value)} />
+              </div>
+              <div className="field-group">
+                <label className="field-label">Adicional final de semana</label>
+                <input className="input" placeholder="Adicional final de semana" value={adicionalFds} onChange={(e) => setAdicionalFds(e.target.value)} />
+              </div>
+              <div className="field-group">
+                <label className="field-label">% imposto</label>
+                <input className="input" placeholder="% imposto" value={imposto} onChange={(e) => setImposto(e.target.value)} />
+              </div>
+              <button className="btn-main" onClick={salvarPerfil}>Salvar</button>
+            </div>
+          </div>
+        </div>
+      )}
+    </>
+  );
+}
+
+export function App() {
+  const [session, setSession] = useState<Session | null>(null);
+  const [authLoading, setAuthLoading] = useState(true);
+  const [loginLoading, setLoginLoading] = useState(false);
+  const [authError, setAuthError] = useState<string | null>(null);
+  const onboardingCompleted = useAppStore((s) => s.onboardingCompleted);
+  const tab = useAppStore((s) => s.tab);
+  const setTab = useAppStore((s) => s.setTab);
+  const recompute = useAppStore((s) => s.recompute);
+
+  useEffect(() => {
+    if (!supabase) {
+      setAuthLoading(false);
+      return;
+    }
+
+    supabase.auth.getSession().then(async ({ data }) => {
+      setSession(data.session ?? null);
+      setAuthLoading(false);
+    });
+
+    const { data: sub } = supabase.auth.onAuthStateChange((event, newSession) => {
+      setSession(newSession);
+      setAuthError(null);
+      if (event === 'SIGNED_IN' && newSession) {
+        setTab('home');
+      }
+    });
+
+    return () => {
+      sub.subscription.unsubscribe();
+    };
+  }, [setTab]);
+
+  useEffect(() => {
+    recompute();
+  }, [recompute]);
+
+  const loginWithGoogle = async () => {
+    if (loginLoading) return;
+    if (!supabase) {
+      setAuthError('Configuração de login não carregada no deploy. Verifique as variáveis VITE_SUPABASE_URL e VITE_SUPABASE_ANON_KEY no Netlify e faça novo deploy.');
+      return;
+    }
+    setAuthError(null);
+    setLoginLoading(true);
+    const redirectTo = `${window.location.origin}`;
+    const { error } = await supabase.auth.signInWithOAuth({
+      provider: 'google',
+      options: { redirectTo }
+    });
+    if (error) setAuthError(error.message);
+    setLoginLoading(false);
+  };
+
+  if (authLoading) {
+    return (
+      <div className="screen auth-screen">
+        <div className="auth-card surface-card">
+          <h1 className="hero-title">Carregando...</h1>
+        </div>
+      </div>
+    );
+  }
+
+  if (!session) {
+    return <LoginScreen loading={loginLoading} onGoogleLogin={loginWithGoogle} error={authError} />;
+  }
+
+  return (
+    <div className="app-shell">
+      {!onboardingCompleted ? <Onboarding /> : tab === 'home' ? <Home /> : tab === 'simulacao' ? <Simulacao /> : tab === 'plantoes' ? <Plantoes /> : <Perfil />}
+    </div>
+  );
+}

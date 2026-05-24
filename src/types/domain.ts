@@ -1,0 +1,51 @@
+export type GoalCategory = 'carro' | 'consultorio' | 'curso' | 'mudanca' | 'equipamentos' | 'outro';
+export type ShiftType = 'semana' | 'final_de_semana' | 'noturno' | 'extra';
+
+export interface UserProfile {
+  nome: string;
+  valorPlantao: number;
+  adicionalNoturno: number;
+  adicionalFinalSemana: number;
+  impostoPercentual: number;
+  custoFixoMensal: number;
+  aposentadoriaMensal: number;
+  viagemAnual: number;
+}
+
+export interface Goal {
+  id: string;
+  nome: string;
+  valorAnual: number;
+  valorJaTem?: number;
+  categoria: GoalCategory;
+}
+
+export interface Shift {
+  id: string;
+  data: string;
+  valor: number;
+  tipo: ShiftType;
+  concluido: boolean;
+}
+
+export interface FinancialPlan {
+  custoAnual: number;
+  metaMensal: number;
+  plantoesAno: number;
+  plantoesMes: number;
+  valorLiquidoPlantao: number;
+  orcamentoAnualNecessario: number;
+  mesesRestantesAno: number;
+  orcamentoAteFimAno: number;
+  receitaLiquidaAno: number;
+  orcamentoRestanteAteFimAno: number;
+}
+
+export interface SimulationScenario {
+  valorPlantaoSimulado: number;
+  plantoesAnoSimulado: number;
+  plantoesMesSimulado: number;
+  economiaPlantoesAno: number;
+  economiaPlantoesMes: number;
+  liberdadePercentual: number;
+}
