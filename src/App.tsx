@@ -34,7 +34,6 @@ type Step =
 type ObjectiveKey = 'investimentos' | 'viagem' | 'estudos' | 'congresso' | 'carro' | 'casa';
 
 const toNum = (v: string) => Number(v.replace(/\D/g, '')) || 0;
-const formatPercent = (value: number) => `${Math.round(value)}%`;
 
 const GOAL_ICONS: Record<string, string> = {
   aposentadoria: '👴🏻',
@@ -755,7 +754,10 @@ function Simulacao() {
           <div className="sim-result section">
             <div className="sim-result-main">
               <div className="sim-result-label">Se passar a ganhar {formatBRL(simulation.valorPlantaoSimulado)}</div>
-              <div className="sim-result-value">{simulation.plantoesAnoSimulado} plantões até dezembro</div>
+              <div className="sim-result-value">
+                <span>{simulation.plantoesAnoSimulado} plantões</span>
+                <small>até dezembro</small>
+              </div>
             </div>
 
             <div className="sim-result-grid">
@@ -766,10 +768,6 @@ function Simulacao() {
               <div className="sim-result-kpi">
                 <div className="sim-result-kpi-label">Redução mensal</div>
                 <div className="sim-result-kpi-value">{simulation.economiaPlantoesMes} plantões</div>
-              </div>
-              <div className="sim-result-kpi">
-                <div className="sim-result-kpi-label">Liberdade ganha</div>
-                <div className="sim-result-kpi-value">{formatPercent(simulation.liberdadePercentual)}</div>
               </div>
             </div>
           </div>
