@@ -1,5 +1,4 @@
 import { create } from 'zustand';
-import { mockGoals, mockProfile, mockShifts } from '../mocks/seed';
 import { financialSettingsRepository, goalsRepository, profileRepository, shiftsRepository } from '../repositories';
 import type { GoalCategoryDb, GoalRow, ShiftRow } from '../types/database';
 import type { FinancialPlan, Goal, Shift, ShiftType, SimulationScenario, UserProfile } from '../types/domain';
@@ -36,15 +35,27 @@ interface AppState {
 }
 
 const initial = () => {
-  const plan = buildPlan(mockProfile, mockGoals, mockShifts);
-  const completed = countCompletedShiftsInMonth(mockShifts);
+  const profile: UserProfile = {
+    nome: 'Usuário',
+    valorPlantao: 0,
+    adicionalNoturno: 0,
+    adicionalFinalSemana: 0,
+    impostoPercentual: 0,
+    custoFixoMensal: 0,
+    aposentadoriaMensal: 0,
+    viagemAnual: 0
+  };
+  const goals: Goal[] = [];
+  const shifts: Shift[] = [];
+  const plan = buildPlan(profile, goals, shifts);
+  const completed = countCompletedShiftsInMonth(shifts);
   return {
     isHydratedFromCloud: false,
     onboardingCompleted: false,
     tab: 'home' as Tab,
-    profile: mockProfile,
-    goals: mockGoals,
-    shifts: mockShifts,
+    profile,
+    goals,
+    shifts,
     plan,
     monthlyProgressPercent: progressoMensalPercentual(completed, plan.plantoesMes),
     remainingMonthlyShifts: plantoesRestantesMes(plan.plantoesMes, completed),
