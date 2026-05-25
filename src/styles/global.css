@@ -342,23 +342,43 @@ textarea {
   cursor: pointer;
 }
 
-.btn-compact {
-  width: auto;
-  justify-self: start;
-  padding: 10px 14px;
-  font-size: 14px;
+.profile-actions {
+  margin-top: 22px;
+  display: grid;
+  gap: 16px;
 }
 
-.btn-small {
-  width: auto;
-  padding: 10px 16px;
-  font-size: 14px;
+.btn-linklike {
+  border: 0;
+  background: transparent;
+  color: #1a1a1a;
+  font-size: 18px;
+  font-weight: 300;
+  padding: 0;
+  width: fit-content;
+  cursor: pointer;
 }
 
-.signout-wrap {
+.profile-primary-action {
+  margin-top: 2px;
+}
+
+.signout-bottom {
+  margin-top: 24px;
+  min-height: 90px;
   display: flex;
+  align-items: flex-end;
   justify-content: center;
-  margin-top: 14px;
+}
+
+.btn-textonly {
+  border: 0;
+  background: transparent;
+  color: #222;
+  font-size: 18px;
+  font-weight: 300;
+  padding: 0;
+  cursor: pointer;
 }
 
 .step-action {
@@ -1391,12 +1411,28 @@ textarea {
   color: #575757;
 }
 
+.assistant-examples {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.assistant-examples span {
+  border: 1px solid var(--line);
+  background: #f2f2f2;
+  border-radius: 999px;
+  padding: 6px 10px;
+  font-size: 12px;
+  color: #515151;
+  white-space: nowrap;
+}
+
 .assistant-chat {
   overflow: auto;
   border: 1px solid var(--line);
   border-radius: 18px;
   background: #f4f4f4;
-  padding: 12px;
+  padding: 14px;
   display: grid;
   gap: 10px;
 }
@@ -1406,28 +1442,48 @@ textarea {
   font-size: 14px;
 }
 
-.assistant-bubble {
-  border-radius: 12px;
-  padding: 10px 12px;
+.assistant-msg {
   display: grid;
-  gap: 4px;
-  font-size: 15px;
+  grid-template-columns: auto 1fr;
+  align-items: end;
+  gap: 8px;
 }
 
-.assistant-bubble strong {
-  font-size: 12px;
-  letter-spacing: 0.03em;
-  text-transform: uppercase;
+.assistant-msg.user {
+  grid-template-columns: 1fr auto;
 }
 
-.assistant-bubble.user {
-  background: #f0f0f0;
-  border: 1px solid #dedede;
+.assistant-avatar {
+  min-width: 34px;
+  height: 34px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  display: grid;
+  place-items: center;
+  font-size: 11px;
+  color: #555;
+  background: #fff;
 }
 
-.assistant-bubble.assistant {
-  background: #ffffff;
+.assistant-msg .assistant-bubble {
   border: 1px solid #dbdbdb;
+  border-radius: 16px;
+  background: #fff;
+  padding: 12px 14px;
+  font-size: 16px;
+  line-height: 1.35;
+  color: #181818;
+}
+
+.assistant-msg.user .assistant-bubble {
+  background: #111;
+  border-color: #111;
+  color: #fff;
+  border-bottom-right-radius: 6px;
+}
+
+.assistant-msg.assistant .assistant-bubble {
+  border-bottom-left-radius: 6px;
 }
 
 .assistant-confirm {

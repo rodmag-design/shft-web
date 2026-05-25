@@ -1265,13 +1265,13 @@ function Perfil() {
           <div className="kpi"><div className="kpi-label">Plantões até fim do ano</div><div className="kpi-value">{plan.plantoesAno}</div></div>
         </div>
 
-        <div className="stack section">
-          <button className="btn-secondary btn-compact" onClick={() => setEditOpen(true)}>Editar perfil</button>
-          <button className="btn-secondary" onClick={() => setAssistantOpen(true)}>Ajustar plano</button>
+        <div className="section profile-actions">
+          <button className="btn-linklike" onClick={() => setEditOpen(true)}>Editar perfil</button>
+          <button className="btn-main profile-primary-action" onClick={() => setAssistantOpen(true)}>Ajustar plano</button>
         </div>
 
-        <div className="section signout-wrap">
-          <button className="btn-secondary btn-small" onClick={signOut} disabled={signingOut}>{signingOut ? 'Saindo...' : 'Sair'}</button>
+        <div className="signout-bottom">
+          <button className="btn-textonly" onClick={signOut} disabled={signingOut}>{signingOut ? 'Saindo...' : 'Sair'}</button>
         </div>
 
         {isAdmin && (
@@ -1326,14 +1326,21 @@ function Perfil() {
             <h3 className="assistant-title">Ajustar plano</h3>
             <button className="assistant-close" onClick={() => setAssistantOpen(false)} aria-label="Fechar">×</button>
           </div>
-          <div className="assistant-subtitle">Me diga o que você quer mudar. Ex: "mudar plantão para 2200".</div>
+          <div className="assistant-subtitle">Converse comigo para ajustar seu plano sem perder histórico.</div>
+          <div className="assistant-examples">
+            <span>mudar plantão para 2200</span>
+            <span>remover meta de casa</span>
+            <span>adicionar congresso de 8000</span>
+          </div>
 
           <div className="assistant-chat">
             {assistantLog.length === 0 && <div className="assistant-empty">Comece escrevendo sua mudança.</div>}
             {assistantLog.map((item, index) => (
-              <div key={`${item.role}-${index}`} className={`assistant-bubble ${item.role === 'user' ? 'user' : 'assistant'}`}>
-                <strong>{item.role === 'user' ? 'Você' : 'Assistente'}</strong>
-                <span>{item.text}</span>
+              <div key={`${item.role}-${index}`} className={`assistant-msg ${item.role === 'user' ? 'user' : 'assistant'}`}>
+                <div className="assistant-avatar">{item.role === 'user' ? 'Você' : 'AI'}</div>
+                <div className="assistant-bubble">
+                  <span>{item.text}</span>
+                </div>
               </div>
             ))}
             {assistantError && <div className="auth-error">{assistantError}</div>}
