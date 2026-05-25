@@ -5,4 +5,4 @@ const advisorEmails = new Set(
 );
 
 export const isAdvisorEmail = (email: string | null | undefined): boolean =>
-  !!email && advisorEmails.has(email.toLowerCase());
+  !!email && advisorEmails.has(email.trim().toLowerCase());

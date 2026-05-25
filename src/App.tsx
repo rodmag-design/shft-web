@@ -1217,7 +1217,11 @@ export function App() {
   }, [session, hydrateFromSupabase]);
 
   useEffect(() => {
-    setIsAdvisor(isAdvisorEmail(session?.user.email));
+    const authEmail =
+      session?.user.email ??
+      (typeof session?.user.user_metadata?.email === 'string' ? session.user.user_metadata.email : null) ??
+      null;
+    setIsAdvisor(isAdvisorEmail(authEmail));
   }, [session]);
 
   const loginWithGoogle = async () => {
