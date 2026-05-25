@@ -142,24 +142,24 @@ function Onboarding() {
 
   const previewPlan = useMemo(() => buildPlan(profile, onboardingGoalsPreview), [profile, onboardingGoalsPreview]);
 
-  const next = () => {
+  const next = async () => {
     if (step === 'resumo') {
-      const createInitialShift = (tipo: ShiftType, count: number) => {
+      const createInitialShift = async (tipo: ShiftType, count: number) => {
         for (let i = 0; i < count; i++) {
           const data = new Date();
           data.setDate(Math.max(1, data.getDate() - i));
-          addShift({ data: data.toISOString(), tipo });
+          await addShift({ data: data.toISOString(), tipo });
         }
       };
 
       if (hasPlantoesMes) {
-        createInitialShift('semana', qtdNormalMes);
-        createInitialShift('final_de_semana', qtdFdsMes);
-        createInitialShift('noturno', qtdNoturnoMes);
+        await createInitialShift('semana', qtdNormalMes);
+        await createInitialShift('final_de_semana', qtdFdsMes);
+        await createInitialShift('noturno', qtdNoturnoMes);
       }
 
       if (hasReserva && reservaMensal > 0) {
-        addGoal({
+        await addGoal({
           nome: 'Reserva de emergência',
           valorAnual: reservaMensal * 12,
           valorJaTem: reservaAtual,
@@ -168,14 +168,14 @@ function Onboarding() {
       }
 
       if (wantsCarro && carroValorAnual > 0) {
-        addGoal({ nome: 'Carro', valorAnual: carroValorAnual, categoria: 'carro' });
+        await addGoal({ nome: 'Carro', valorAnual: carroValorAnual, categoria: 'carro' });
       }
 
       if (wantsCurso && cursoMensal > 0) {
-        addGoal({ nome: 'Curso/Estudos', valorAnual: cursoMensal * 12, categoria: 'curso' });
+        await addGoal({ nome: 'Curso/Estudos', valorAnual: cursoMensal * 12, categoria: 'curso' });
       }
 
-      completeOnboarding();
+      await completeOnboarding();
       return;
     }
     setIdx((i) => Math.min(i + 1, steps.length - 1));
@@ -188,7 +188,7 @@ function Onboarding() {
   const onInputEnter = (e: KeyboardEvent<HTMLInputElement>) => {
     if (e.key !== 'Enter') return;
     e.preventDefault();
-    next();
+    void next();
   };
 
   return (
@@ -210,8 +210,8 @@ function Onboarding() {
           <>
             <div className="display">Recebe adicional noturno e/ou final de semana?</div>
             <div className="travel-actions">
-              <button className={`btn-choice ${hasAdicional === false ? 'active' : ''}`} onClick={() => { setHasAdicional(false); next(); }}>Não</button>
-              <button className={`btn-choice ${hasAdicional === true ? 'active' : ''}`} onClick={() => { setHasAdicional(true); next(); }}>Sim</button>
+              <button className={`btn-choice ${hasAdicional === false ? 'active' : ''}`} onClick={() => { setHasAdicional(false); void next(); }}>Não</button>
+              <button className={`btn-choice ${hasAdicional === true ? 'active' : ''}`} onClick={() => { setHasAdicional(true); void next(); }}>Sim</button>
             </div>
           </>
         )}
@@ -248,8 +248,8 @@ function Onboarding() {
           <>
             <div className="display">Você já fez plantões este mês?</div>
             <div className="travel-actions">
-              <button className={`btn-choice ${hasPlantoesMes === false ? 'active' : ''}`} onClick={() => { setHasPlantoesMes(false); next(); }}>Não</button>
-              <button className={`btn-choice ${hasPlantoesMes === true ? 'active' : ''}`} onClick={() => { setHasPlantoesMes(true); next(); }}>Sim</button>
+              <button className={`btn-choice ${hasPlantoesMes === false ? 'active' : ''}`} onClick={() => { setHasPlantoesMes(false); void next(); }}>Não</button>
+              <button className={`btn-choice ${hasPlantoesMes === true ? 'active' : ''}`} onClick={() => { setHasPlantoesMes(true); void next(); }}>Sim</button>
             </div>
           </>
         )}
@@ -283,8 +283,8 @@ function Onboarding() {
           <>
             <div className="display">Já tem reserva de emergência?</div>
             <div className="travel-actions">
-              <button className={`btn-choice ${hasReserva === false ? 'active' : ''}`} onClick={() => { setHasReserva(false); next(); }}>Não</button>
-              <button className={`btn-choice ${hasReserva === true ? 'active' : ''}`} onClick={() => { setHasReserva(true); next(); }}>Sim</button>
+              <button className={`btn-choice ${hasReserva === false ? 'active' : ''}`} onClick={() => { setHasReserva(false); void next(); }}>Não</button>
+              <button className={`btn-choice ${hasReserva === true ? 'active' : ''}`} onClick={() => { setHasReserva(true); void next(); }}>Sim</button>
             </div>
           </>
         )}
@@ -307,8 +307,8 @@ function Onboarding() {
           <>
             <div className="display">Quer guardar para viagens?</div>
             <div className="travel-actions">
-              <button className={`btn-choice ${wantsViagem === false ? 'active' : ''}`} onClick={() => { setWantsViagem(false); updateProfile({ viagemAnual: 0 }); next(); }}>Não</button>
-              <button className={`btn-choice ${wantsViagem === true ? 'active' : ''}`} onClick={() => { setWantsViagem(true); next(); }}>Sim</button>
+              <button className={`btn-choice ${wantsViagem === false ? 'active' : ''}`} onClick={() => { setWantsViagem(false); updateProfile({ viagemAnual: 0 }); void next(); }}>Não</button>
+              <button className={`btn-choice ${wantsViagem === true ? 'active' : ''}`} onClick={() => { setWantsViagem(true); void next(); }}>Sim</button>
             </div>
           </>
         )}
@@ -349,8 +349,8 @@ function Onboarding() {
           <>
             <div className="display">Quer guardar para carro?</div>
             <div className="travel-actions">
-              <button className={`btn-choice ${wantsCarro === false ? 'active' : ''}`} onClick={() => { setWantsCarro(false); next(); }}>Não</button>
-              <button className={`btn-choice ${wantsCarro === true ? 'active' : ''}`} onClick={() => { setWantsCarro(true); next(); }}>Sim</button>
+              <button className={`btn-choice ${wantsCarro === false ? 'active' : ''}`} onClick={() => { setWantsCarro(false); void next(); }}>Não</button>
+              <button className={`btn-choice ${wantsCarro === true ? 'active' : ''}`} onClick={() => { setWantsCarro(true); void next(); }}>Sim</button>
             </div>
           </>
         )}
@@ -366,8 +366,8 @@ function Onboarding() {
           <>
             <div className="display">Pretende guardar para curso/estudos?</div>
             <div className="travel-actions">
-              <button className={`btn-choice ${wantsCurso === false ? 'active' : ''}`} onClick={() => { setWantsCurso(false); next(); }}>Não</button>
-              <button className={`btn-choice ${wantsCurso === true ? 'active' : ''}`} onClick={() => { setWantsCurso(true); next(); }}>Sim</button>
+              <button className={`btn-choice ${wantsCurso === false ? 'active' : ''}`} onClick={() => { setWantsCurso(false); void next(); }}>Não</button>
+              <button className={`btn-choice ${wantsCurso === true ? 'active' : ''}`} onClick={() => { setWantsCurso(true); void next(); }}>Sim</button>
             </div>
           </>
         )}
@@ -396,7 +396,7 @@ function Onboarding() {
           {idx > 0 && <button className="btn-step-back" onClick={prev}>Voltar</button>}
           <span className="progress-pill">{idx + 1}/{steps.length}</span>
         </div>
-        <button className="btn-main step-action" onClick={next}>{step === 'resumo' ? 'Concluir' : 'Continuar'}</button>
+        <button className="btn-main step-action" onClick={() => void next()}>{step === 'resumo' ? 'Concluir' : 'Continuar'}</button>
       </div>
     </div>
   );

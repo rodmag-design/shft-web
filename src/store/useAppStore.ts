@@ -133,7 +133,7 @@ export const useAppStore = create<AppState>()((set, get) => ({
       ]);
 
       if (!settings) {
-        set({ isHydratedFromCloud: true, onboardingCompleted: false });
+        set((s) => ({ isHydratedFromCloud: true, onboardingCompleted: s.onboardingCompleted }));
         return;
       }
 
@@ -148,9 +148,9 @@ export const useAppStore = create<AppState>()((set, get) => ({
         shifts.length > 0 ||
         goals.length > 0;
 
-      set({
+      set((s) => ({
         isHydratedFromCloud: true,
-        onboardingCompleted,
+        onboardingCompleted: s.onboardingCompleted || onboardingCompleted,
         profile,
         goals,
         shifts,
@@ -158,7 +158,7 @@ export const useAppStore = create<AppState>()((set, get) => ({
         monthlyProgressPercent: progressoMensalPercentual(completed, plan.plantoesMes),
         remainingMonthlyShifts: plantoesRestantesMes(plan.plantoesMes, completed),
         simulation: null
-      });
+      }));
     } catch (error) {
       console.error('Failed to hydrate from Supabase', error);
       set({ isHydratedFromCloud: true });
