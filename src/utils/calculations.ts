@@ -1,16 +1,17 @@
 import type { FinancialPlan, Goal, Shift, SimulationScenario, UserProfile } from '../types/domain';
 
 const n = (v: number) => (Number.isFinite(v) && v > 0 ? v : 0);
+const money = (v: number) => Math.round(n(v));
 
-export const valorLiquidoPlantao = (valorBrutoPlantao: number) => n(valorBrutoPlantao);
+export const valorLiquidoPlantao = (valorBrutoPlantao: number) => money(valorBrutoPlantao);
 
-export const custoFixoAnual = (custoFixoMensal: number) => n(custoFixoMensal) * 12;
-export const investimentoAnual = (investimentoMensal: number) => n(investimentoMensal) * 12;
+export const custoFixoAnual = (custoFixoMensal: number) => money(n(custoFixoMensal) * 12);
+export const investimentoAnual = (investimentoMensal: number) => money(n(investimentoMensal) * 12);
 export const somaObjetivosAnuais = (goals: Goal[]) =>
-  goals.reduce((s, g) => s + Math.max(n(g.valorAnual) - n(g.valorJaTem ?? 0), 0), 0);
+  money(goals.reduce((s, g) => s + Math.max(n(g.valorAnual) - n(g.valorJaTem ?? 0), 0), 0));
 
 export const orcamentoAnualNecessario = (custoMensal: number, viagemAnual: number, investimentoMensalV: number, goals: Goal[]) =>
-  custoFixoAnual(custoMensal) + n(viagemAnual) + investimentoAnual(investimentoMensalV) + somaObjetivosAnuais(goals);
+  money(custoFixoAnual(custoMensal) + n(viagemAnual) + investimentoAnual(investimentoMensalV) + somaObjetivosAnuais(goals));
 
 export const plantoesAno = (orcamentoAnual: number, valorLiquido: number) => (n(valorLiquido) <= 0 ? 0 : Math.ceil(n(orcamentoAnual) / n(valorLiquido)));
 export const plantoesMes = (plantoesAnoValor: number, mesesRestantes = 12) => Math.ceil(n(plantoesAnoValor) / Math.max(n(mesesRestantes), 1));
@@ -27,9 +28,9 @@ export const countCompletedShiftsInMonth = (shifts: Shift[], month = new Date().
   }).length;
 
 const receitaLiquidaAno = (shifts: Shift[], year = new Date().getFullYear()) => {
-  return shifts
+  return money(shifts
     .filter((s) => s.concluido && new Date(s.data).getFullYear() === year)
-    .reduce((sum, s) => sum + n(s.valor), 0);
+    .reduce((sum, s) => sum + n(s.valor), 0));
 };
 
 const isGoalUntilYearEnd = (goal: Goal) => {
@@ -50,20 +51,19 @@ export const buildPlan = (profile: UserProfile, goals: Goal[], shifts: Shift[] =
     custoFixoAnual(profile.custoFixoMensal) +
     investimentoAnual(profile.aposentadoriaMensal) +
     somaObjetivosAnuais(objetivosMensalizados);
-  const baseAteFimAno = baseAnualMensalizada * (mesesRestantesAno / 12);
+  const baseAteFimAno = money(baseAnualMensalizada * (mesesRestantesAno / 12));
 
   const metasAteFimAno =
-    n(profile.viagemAnual) +
-    somaObjetivosAnuais(objetivosAteFimAno);
+    money(n(profile.viagemAnual) + somaObjetivosAnuais(objetivosAteFimAno));
 
-  const orcamentoAteFimAno = baseAteFimAno + metasAteFimAno;
-  const orcamentoAnualNecessarioTotal = baseAnualMensalizada + metasAteFimAno;
+  const orcamentoAteFimAno = money(baseAteFimAno + metasAteFimAno);
+  const orcamentoAnualNecessarioTotal = money(baseAnualMensalizada + metasAteFimAno);
   const receitaAno = receitaLiquidaAno(shifts);
-  const orcamentoRestante = Math.max(orcamentoAteFimAno - receitaAno, 0);
+  const orcamentoRestante = money(Math.max(orcamentoAteFimAno - receitaAno, 0));
   const ano = plantoesAno(orcamentoRestante, valorLiquido);
   return {
     custoAnual: custoFixoAnual(profile.custoFixoMensal),
-    metaMensal: mesesRestantesAno > 0 ? orcamentoRestante / mesesRestantesAno : orcamentoRestante,
+    metaMensal: money(mesesRestantesAno > 0 ? orcamentoRestante / mesesRestantesAno : orcamentoRestante),
     plantoesAno: ano,
     plantoesMes: plantoesMes(ano, mesesRestantesAno),
     valorLiquidoPlantao: valorLiquido,

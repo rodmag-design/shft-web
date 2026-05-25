@@ -619,15 +619,16 @@ function Home() {
 }
 
 function buildGoalProgress(goals: Goal[], availableAmount: number) {
-  let remaining = Math.max(availableAmount, 0);
+  const money = (v: number) => Math.round(Math.max(v, 0));
+  let remaining = money(availableAmount);
   return goals.map((goal) => {
-    const inicial = Math.max(goal.valorJaTem ?? 0, 0);
-    const requiredFromIncome = Math.max(goal.valorAnual - inicial, 0);
+    const inicial = money(goal.valorJaTem ?? 0);
+    const requiredFromIncome = money(goal.valorAnual - inicial);
     const coveredByIncome = Math.min(remaining, requiredFromIncome);
-    remaining -= coveredByIncome;
+    remaining = money(remaining - coveredByIncome);
 
-    const guardado = inicial + coveredByIncome;
-    const faltam = Math.max(goal.valorAnual - guardado, 0);
+    const guardado = money(inicial + coveredByIncome);
+    const faltam = money(goal.valorAnual - guardado);
     return { goal, guardado, faltam };
   });
 }
