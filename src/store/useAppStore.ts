@@ -144,7 +144,6 @@ export const useAppStore = create<AppState>()((set, get) => ({
       const completed = countCompletedShiftsInMonth(shifts);
       const onboardingCompleted =
         Boolean(settings.started_tracking_at) ||
-        profile.valorPlantao > 0 ||
         shifts.length > 0 ||
         goals.length > 0;
 
