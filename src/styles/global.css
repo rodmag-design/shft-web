@@ -638,8 +638,10 @@ textarea {
 .menu-panel {
   position: fixed;
   inset: 0;
+  height: 100vh;
   height: 100dvh;
-  min-height: 100vh;
+  height: 100svh;
+  min-height: 100svh;
   z-index: 41;
   background:
     radial-gradient(500px 300px at 90% -10%, rgba(65, 65, 65, 0.14), transparent 65%),
@@ -652,7 +654,7 @@ textarea {
   transition: transform 220ms ease, opacity 220ms ease;
   pointer-events: none;
   overflow-y: auto;
-  padding: 140px 24px 40px;
+  padding: 140px 24px calc(120px + env(safe-area-inset-bottom));
 }
 
 .menu-panel.open {
