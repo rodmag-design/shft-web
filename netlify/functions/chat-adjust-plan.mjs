@@ -52,6 +52,97 @@ function fallbackPlan(message) {
   };
 }
 
+function numberFromText(text) {
+  const match = text.replace(/\./g, '').replace(',', '.').match(/(\d+(?:\.\d+)?)/);
+  if (!match) return null;
+  return Math.round(Number(match[1]));
+}
+
+function normalizeName(name) {
+  return (name || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .trim();
+}
+
+function categoryFromGoalName(name) {
+  const n = normalizeName(name);
+  if (n.includes('carro')) return 'carro';
+  if (n.includes('casa') || n.includes('imovel') || n.includes('reforma') || n.includes('entrada')) return 'mudanca';
+  if (n.includes('estudo') || n.includes('curso')) return 'curso';
+  return 'outro';
+}
+
+function findGoalByHint(snapshot, hint) {
+  const goals = Array.isArray(snapshot?.goals) ? snapshot.goals : [];
+  const h = normalizeName(hint);
+  return goals.find((g) => normalizeName(g?.nome).includes(h) || h.includes(normalizeName(g?.nome)));
+}
+
+function ruleBasedPlan(message, snapshot) {
+  const text = normalizeName(message);
+  const actions = [];
+
+  const pushProfile = (changes) => {
+    actions.push({ type: 'update_profile', changes });
+  };
+
+  if ((text.includes('plantao') || text.includes('plantoes')) && (text.includes('mudar') || text.includes('alter') || text.includes('valor') || text.includes('base'))) {
+    const v = numberFromText(message);
+    if (v && v > 0) pushProfile({ valorPlantao: v });
+  }
+
+  if (text.includes('custo fixo') || text.includes('despesa fixa')) {
+    const v = numberFromText(message);
+    if (v && v >= 0) pushProfile({ custoFixoMensal: v });
+  }
+
+  if (text.includes('adicional noturno')) {
+    const v = numberFromText(message);
+    if (v && v >= 0) pushProfile({ adicionalNoturno: v });
+  }
+
+  if (text.includes('adicional') && (text.includes('fds') || text.includes('final de semana'))) {
+    const v = numberFromText(message);
+    if (v && v >= 0) pushProfile({ adicionalFinalSemana: v });
+  }
+
+  const removeMatch = text.match(/remover\s+(meta\s+de\s+)?([a-zA-ZÀ-ÿ\s]+)/i) || text.match(/tirar\s+(meta\s+de\s+)?([a-zA-ZÀ-ÿ\s]+)/i);
+  if (removeMatch) {
+    const hint = removeMatch[2]?.trim();
+    const goal = findGoalByHint(snapshot, hint);
+    if (goal?.id) actions.push({ type: 'remove_goal', goalId: goal.id });
+  }
+
+  const addMatch = text.match(/adicionar\s+([a-zA-ZÀ-ÿ\s]+?)(\s+de\s+(\d+[.,]?\d*))?$/i) || text.match(/criar\s+meta\s+de\s+([a-zA-ZÀ-ÿ\s]+?)(\s+de\s+(\d+[.,]?\d*))?$/i);
+  if (addMatch) {
+    const nome = addMatch[1]?.trim();
+    const value = numberFromText(addMatch[0] ?? message) ?? 0;
+    if (nome) {
+      actions.push({
+        type: 'add_goal',
+        goal: {
+          nome: nome[0].toUpperCase() + nome.slice(1),
+          valorAnual: Math.max(value, 0),
+          categoria: categoryFromGoalName(nome)
+        }
+      });
+    }
+  }
+
+  if (actions.length > 0) {
+    return {
+      summary: 'Preparei os ajustes solicitados. Revise e confirme para aplicar.',
+      actions,
+      needs_clarification: false,
+      clarification_question: null
+    };
+  }
+
+  return fallbackPlan(message);
+}
+
 export default async (req) => {
   if (req.httpMethod === 'OPTIONS') {
     return { statusCode: 204, headers: corsHeaders, body: '' };
@@ -98,7 +189,11 @@ export default async (req) => {
 
     const data = await response.json();
     const outputText =
-      data?.result?.response ??
+      (typeof data?.result?.response === 'string'
+        ? data.result.response
+        : Array.isArray(data?.result?.response)
+          ? data.result.response.map((item) => (typeof item?.text === 'string' ? item.text : '')).join('\n')
+          : null) ??
       data?.result?.output_text ??
       (Array.isArray(data?.result?.messages) ? data.result.messages.map((m) => m?.content ?? '').join('\n') : '');
 
@@ -107,17 +202,25 @@ export default async (req) => {
       return {
         statusCode: 200,
         headers: corsHeaders,
-        body: JSON.stringify(fallbackPlan(message))
+        body: JSON.stringify(ruleBasedPlan(message, snapshot))
       };
     }
 
     return { statusCode: 200, headers: corsHeaders, body: JSON.stringify(parsed) };
   } catch (error) {
-    return {
-      statusCode: 500,
-      headers: corsHeaders,
-      body: JSON.stringify({ error: error instanceof Error ? error.message : 'Unexpected error' })
-    };
+    try {
+      const { message, snapshot } = JSON.parse(req.body || '{}');
+      return {
+        statusCode: 200,
+        headers: corsHeaders,
+        body: JSON.stringify(ruleBasedPlan(message, snapshot))
+      };
+    } catch {
+      return {
+        statusCode: 500,
+        headers: corsHeaders,
+        body: JSON.stringify({ error: error instanceof Error ? error.message : 'Unexpected error' })
+      };
+    }
   }
 };
-

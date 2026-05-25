@@ -150,6 +150,34 @@ function Onboarding() {
   const [idx, setIdx] = useState(0);
   const step = steps[idx];
 
+  const projectedInitialShifts = useMemo<Shift[]>(() => {
+    if (!hasPlantoesMes) return [];
+    const all: Shift[] = [];
+    const pushType = (tipo: ShiftType, count: number) => {
+      const total = Math.max(Math.trunc(count), 0);
+      for (let i = 0; i < total; i++) {
+        const data = new Date();
+        data.setDate(Math.max(1, data.getDate() - i));
+        const acrescimo = tipo === 'noturno'
+          ? profile.adicionalNoturno
+          : tipo === 'final_de_semana'
+            ? profile.adicionalFinalSemana
+            : 0;
+        all.push({
+          id: `preview-${tipo}-${i}`,
+          data: data.toISOString(),
+          tipo,
+          valor: Math.round(profile.valorPlantao + acrescimo),
+          concluido: true
+        });
+      }
+    };
+    pushType('semana', qtdNormalMes);
+    pushType('final_de_semana', qtdFdsMes);
+    pushType('noturno', qtdNoturnoMes);
+    return all;
+  }, [hasPlantoesMes, qtdNormalMes, qtdFdsMes, qtdNoturnoMes, profile.valorPlantao, profile.adicionalNoturno, profile.adicionalFinalSemana]);
+
   const onboardingGoalsPreview = useMemo<Goal[]>(() => {
     const preview: Goal[] = [];
     if (selectedObjectives.includes('investimentos') && investimentosMensal > 0) {
@@ -175,7 +203,7 @@ function Onboarding() {
     return preview;
   }, [selectedObjectives, investimentosMensal, estudosMensal, congressoQuantidade, congressoCusto, carroValorAnual, casaValorAnual]);
 
-  const previewPlan = useMemo(() => buildPlan(profile, onboardingGoalsPreview), [profile, onboardingGoalsPreview]);
+  const previewPlan = useMemo(() => buildPlan(profile, onboardingGoalsPreview, projectedInitialShifts), [profile, onboardingGoalsPreview, projectedInitialShifts]);
 
   const next = async () => {
     if (step === 'resumo') {
