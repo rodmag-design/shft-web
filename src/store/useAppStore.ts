@@ -116,15 +116,26 @@ export const useAppStore = create<AppState>()((set, get) => ({
     }
   },
   hydrateFromSupabase: async () => {
+    const timeoutMs = 8000;
+    const timeoutPromise = new Promise<never>((_, reject) => {
+      setTimeout(() => reject(new Error('Hydration timeout')), timeoutMs);
+    });
+
     try {
-      const [profileRow, settings, goalsRows, shiftsRows] = await Promise.all([
-        profileRepository.getCurrentUserProfile(),
-        financialSettingsRepository.getCurrentUserSettings(),
-        goalsRepository.listCurrentUserGoals(false),
-        shiftsRepository.listCurrentUserShifts({ includeIncomplete: true })
+      const [profileRow, settings, goalsRows, shiftsRows] = await Promise.race([
+        Promise.all([
+          profileRepository.getCurrentUserProfile(),
+          financialSettingsRepository.getCurrentUserSettings(),
+          goalsRepository.listCurrentUserGoals(false),
+          shiftsRepository.listCurrentUserShifts({ includeIncomplete: true })
+        ]),
+        timeoutPromise
       ]);
 
-      if (!settings) return;
+      if (!settings) {
+        set({ isHydratedFromCloud: true, onboardingCompleted: false });
+        return;
+      }
 
       const profile = toDomainProfile(profileRow?.full_name ?? null, settings);
       const goals = goalsRows.map(toDomainGoal);
