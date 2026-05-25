@@ -342,6 +342,25 @@ textarea {
   cursor: pointer;
 }
 
+.btn-compact {
+  width: auto;
+  justify-self: start;
+  padding: 10px 14px;
+  font-size: 14px;
+}
+
+.btn-small {
+  width: auto;
+  padding: 10px 16px;
+  font-size: 14px;
+}
+
+.signout-wrap {
+  display: flex;
+  justify-content: center;
+  margin-top: 14px;
+}
+
 .step-action {
   width: auto;
   padding: 12px 20px;
@@ -1319,4 +1338,113 @@ textarea {
   border-color: #efc9c9;
   background: #fff3f3;
   color: #8a2c2c;
+}
+
+.auth-success {
+  border: 1px solid #cde8d2;
+  background: #eef8f0;
+  border-radius: 10px;
+  padding: 10px;
+  font-size: 13px;
+  color: #1e6f35;
+}
+
+.assistant-screen {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  background: linear-gradient(180deg, #efefef, #e3e3e3);
+  padding: 24px 22px calc(18px + env(safe-area-inset-bottom));
+  display: grid;
+  grid-template-rows: auto auto 1fr auto auto;
+  gap: 10px;
+}
+
+.assistant-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.assistant-title {
+  margin: 0;
+  font-size: 38px;
+  line-height: 1;
+  letter-spacing: -0.03em;
+  font-weight: 700;
+}
+
+.assistant-close {
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  border: 0;
+  background: linear-gradient(165deg, #0f1612, #1c2922);
+  color: #fff;
+  font-size: 34px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.assistant-subtitle {
+  font-size: 14px;
+  color: #575757;
+}
+
+.assistant-chat {
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: #f4f4f4;
+  padding: 12px;
+  display: grid;
+  gap: 10px;
+}
+
+.assistant-empty {
+  color: #717171;
+  font-size: 14px;
+}
+
+.assistant-bubble {
+  border-radius: 12px;
+  padding: 10px 12px;
+  display: grid;
+  gap: 4px;
+  font-size: 15px;
+}
+
+.assistant-bubble strong {
+  font-size: 12px;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+}
+
+.assistant-bubble.user {
+  background: #f0f0f0;
+  border: 1px solid #dedede;
+}
+
+.assistant-bubble.assistant {
+  background: #ffffff;
+  border: 1px solid #dbdbdb;
+}
+
+.assistant-confirm {
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: #fff;
+  padding: 12px;
+  display: grid;
+  gap: 8px;
+}
+
+.assistant-summary {
+  font-size: 15px;
+  color: #2a2a2a;
+}
+
+.assistant-input-row {
+  display: grid;
+  gap: 10px;
 }

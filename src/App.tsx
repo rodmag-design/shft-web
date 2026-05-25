@@ -1110,7 +1110,6 @@ function Perfil() {
   const updateGoal = useAppStore((s) => s.updateGoal);
   const removeGoal = useAppStore((s) => s.removeGoal);
   const hydrateFromSupabase = useAppStore((s) => s.hydrateFromSupabase);
-  const restartOnboarding = useAppStore((s) => s.restartOnboarding);
   const [menuOpen, setMenuOpen] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
   const [diagOpen, setDiagOpen] = useState(false);
@@ -1118,10 +1117,10 @@ function Perfil() {
   const [authUserId, setAuthUserId] = useState<string | null>(null);
   const [signingOut, setSigningOut] = useState(false);
   const [nome, setNome] = useState(profile.nome);
-  const [valorPlantao, setValorPlantao] = useState(String(profile.valorPlantao || ''));
-  const [adicionalNoturno, setAdicionalNoturno] = useState(String(profile.adicionalNoturno || ''));
-  const [adicionalFds, setAdicionalFds] = useState(String(profile.adicionalFinalSemana || ''));
-  const [imposto, setImposto] = useState(String(profile.impostoPercentual || ''));
+  const [email, setEmail] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [editError, setEditError] = useState<string | null>(null);
+  const [editSuccess, setEditSuccess] = useState<string | null>(null);
   const [assistantOpen, setAssistantOpen] = useState(false);
   const [assistantInput, setAssistantInput] = useState('');
   const [assistantLoading, setAssistantLoading] = useState(false);
@@ -1140,6 +1139,7 @@ function Perfil() {
         ]);
         if (!active) return;
         setAuthUserId(authData.user?.id ?? null);
+        setEmail(authData.user?.email ?? '');
         setIsAdmin(profileRow?.role === 'admin');
       } catch {
         if (!active) return;
@@ -1151,15 +1151,31 @@ function Perfil() {
     };
   }, []);
 
-  const salvarPerfil = () => {
-    updateProfile({
-      nome: nome.trim() || profile.nome,
-      valorPlantao: toNum(valorPlantao),
-      adicionalNoturno: toNum(adicionalNoturno),
-      adicionalFinalSemana: toNum(adicionalFds),
-      impostoPercentual: toNum(imposto)
-    });
-    setEditOpen(false);
+  const salvarPerfil = async () => {
+    setEditError(null);
+    setEditSuccess(null);
+    try {
+      await updateProfile({
+        nome: nome.trim() || profile.nome
+      });
+
+      if (supabase) {
+        const payload: { email?: string; password?: string } = {};
+        const normalizedEmail = email.trim();
+        if (normalizedEmail) payload.email = normalizedEmail;
+        if (newPassword.trim()) payload.password = newPassword.trim();
+        if (payload.email || payload.password) {
+          const { error } = await supabase.auth.updateUser(payload);
+          if (error) throw error;
+        }
+      }
+
+      setEditSuccess('Dados atualizados com sucesso.');
+      setNewPassword('');
+      setEditOpen(false);
+    } catch (error) {
+      setEditError(error instanceof Error ? error.message : 'Não foi possível salvar agora.');
+    }
   };
 
   const signOut = async () => {
@@ -1250,10 +1266,12 @@ function Perfil() {
         </div>
 
         <div className="stack section">
-          <button className="btn-main" onClick={() => setEditOpen(true)}>Editar perfil</button>
+          <button className="btn-secondary btn-compact" onClick={() => setEditOpen(true)}>Editar perfil</button>
           <button className="btn-secondary" onClick={() => setAssistantOpen(true)}>Ajustar plano</button>
-          <button className="btn-secondary" onClick={restartOnboarding}>Refazer questionário</button>
-          <button className="btn-secondary" onClick={signOut} disabled={signingOut}>{signingOut ? 'Saindo...' : 'Sair'}</button>
+        </div>
+
+        <div className="section signout-wrap">
+          <button className="btn-secondary btn-small" onClick={signOut} disabled={signingOut}>{signingOut ? 'Saindo...' : 'Sair'}</button>
         </div>
 
         {isAdmin && (
@@ -1287,21 +1305,15 @@ function Perfil() {
                 <input className="input" placeholder="Nome" value={nome} onChange={(e) => setNome(e.target.value)} />
               </div>
               <div className="field-group">
-                <label className="field-label">Plantao base</label>
-                <input className="input" placeholder="Plantao base" value={valorPlantao} onChange={(e) => setValorPlantao(e.target.value)} />
+                <label className="field-label">E-mail</label>
+                <input className="input" placeholder="E-mail" value={email} onChange={(e) => setEmail(e.target.value)} />
               </div>
               <div className="field-group">
-                <label className="field-label">Adicional noturno</label>
-                <input className="input" placeholder="Adicional noturno" value={adicionalNoturno} onChange={(e) => setAdicionalNoturno(e.target.value)} />
+                <label className="field-label">Nova senha</label>
+                <input className="input" type="password" placeholder="Deixe em branco para manter" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} />
               </div>
-              <div className="field-group">
-                <label className="field-label">Adicional final de semana</label>
-                <input className="input" placeholder="Adicional final de semana" value={adicionalFds} onChange={(e) => setAdicionalFds(e.target.value)} />
-              </div>
-              <div className="field-group">
-                <label className="field-label">% imposto</label>
-                <input className="input" placeholder="% imposto" value={imposto} onChange={(e) => setImposto(e.target.value)} />
-              </div>
+              {editError && <div className="auth-error">{editError}</div>}
+              {editSuccess && <div className="auth-success">{editSuccess}</div>}
               <button className="btn-main" onClick={salvarPerfil}>Salvar</button>
             </div>
           </div>
@@ -1309,48 +1321,51 @@ function Perfil() {
       )}
 
       {assistantOpen && (
-        <div className="modal-overlay" onClick={() => setAssistantOpen(false)}>
-          <div className="modal" onClick={(e) => e.stopPropagation()}>
-            <h3 className="modal-title">Assistente de ajustes</h3>
-            <div className="stack">
-              <div className="field-label">Exemplos: "mudar plantão para 2200", "remover meta de casa", "adicionar congresso de 8000".</div>
-              <div className="surface-card" style={{ maxHeight: 220, overflow: 'auto' }}>
-                {assistantLog.length === 0 && <div className="field-label">Me diga o que você quer mudar no seu plano.</div>}
-                {assistantLog.map((item, index) => (
-                  <div key={`${item.role}-${index}`} style={{ marginBottom: 8 }}>
-                    <strong>{item.role === 'user' ? 'Você' : 'Assistente'}:</strong> {item.text}
-                  </div>
-                ))}
+        <div className="assistant-screen">
+          <div className="assistant-header">
+            <h3 className="assistant-title">Ajustar plano</h3>
+            <button className="assistant-close" onClick={() => setAssistantOpen(false)} aria-label="Fechar">×</button>
+          </div>
+          <div className="assistant-subtitle">Me diga o que você quer mudar. Ex: "mudar plantão para 2200".</div>
+
+          <div className="assistant-chat">
+            {assistantLog.length === 0 && <div className="assistant-empty">Comece escrevendo sua mudança.</div>}
+            {assistantLog.map((item, index) => (
+              <div key={`${item.role}-${index}`} className={`assistant-bubble ${item.role === 'user' ? 'user' : 'assistant'}`}>
+                <strong>{item.role === 'user' ? 'Você' : 'Assistente'}</strong>
+                <span>{item.text}</span>
               </div>
-              <input
-                className="input"
-                placeholder="Descreva a mudança..."
-                value={assistantInput}
-                onChange={(e) => setAssistantInput(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') {
-                    e.preventDefault();
-                    void askAssistant();
-                  }
-                }}
-              />
-              <button className="btn-main" onClick={() => void askAssistant()} disabled={assistantLoading}>
-                {assistantLoading ? 'Pensando...' : 'Enviar'}
+            ))}
+            {assistantError && <div className="auth-error">{assistantError}</div>}
+          </div>
+
+          {assistantPlan && assistantPlan.actions.length > 0 && !assistantPlan.needs_clarification && (
+            <div className="assistant-confirm">
+              <div className="kpi-label">Mudanças sugeridas</div>
+              <div className="assistant-summary">{assistantPlan.summary}</div>
+              <div className="field-label">{assistantPlan.actions.length} ação(ões) pronta(s) para aplicar</div>
+              <button className="btn-main" onClick={() => void applyAssistantPlan()} disabled={assistantLoading}>
+                {assistantLoading ? 'Aplicando...' : 'Confirmar e aplicar'}
               </button>
-
-              {assistantPlan && assistantPlan.actions.length > 0 && !assistantPlan.needs_clarification && (
-                <div className="surface-card">
-                  <div className="kpi-label">Mudanças sugeridas</div>
-                  <div style={{ marginTop: 6, marginBottom: 8 }}>{assistantPlan.summary}</div>
-                  <div className="field-label">{assistantPlan.actions.length} ação(ões) pronta(s) para aplicar</div>
-                  <button className="btn-main" style={{ marginTop: 10 }} onClick={() => void applyAssistantPlan()} disabled={assistantLoading}>
-                    {assistantLoading ? 'Aplicando...' : 'Confirmar e aplicar'}
-                  </button>
-                </div>
-              )}
-
-              {assistantError && <div className="auth-error">{assistantError}</div>}
             </div>
+          )}
+
+          <div className="assistant-input-row">
+            <input
+              className="input"
+              placeholder="Descreva a mudança..."
+              value={assistantInput}
+              onChange={(e) => setAssistantInput(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault();
+                  void askAssistant();
+                }
+              }}
+            />
+            <button className="btn-main" onClick={() => void askAssistant()} disabled={assistantLoading}>
+              {assistantLoading ? 'Pensando...' : 'Enviar'}
+            </button>
           </div>
         </div>
       )}
