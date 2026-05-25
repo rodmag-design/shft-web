@@ -150,6 +150,7 @@ export const useAppStore = create<AppState>()((set, get) => ({
       });
     } catch (error) {
       console.error('Failed to hydrate from Supabase', error);
+      set({ isHydratedFromCloud: true });
     }
   },
   setTab: (tab) => set({ tab }),

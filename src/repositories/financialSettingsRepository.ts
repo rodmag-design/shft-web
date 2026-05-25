@@ -12,10 +12,19 @@ export const financialSettingsRepository = {
       .from('financial_settings')
       .select('*')
       .eq('user_id', userId)
-      .single();
+      .maybeSingle();
 
     if (error) throw error;
-    return data as FinancialSettingsRow;
+    if (data) return data as FinancialSettingsRow;
+
+    const { data: created, error: createError } = await client
+      .from('financial_settings')
+      .upsert({ user_id: userId }, { onConflict: 'user_id' })
+      .select('*')
+      .single();
+
+    if (createError) throw createError;
+    return created as FinancialSettingsRow;
   },
 
   async upsertCurrentUserSettings(
