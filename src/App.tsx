@@ -18,17 +18,18 @@ type Step =
   | 'plantoesMesPergunta'
   | 'plantoesMesQuantidade'
   | 'aposentadoria'
-  | 'reservaPergunta'
-  | 'reservaAtual'
-  | 'reservaMensal'
-  | 'viagemPergunta'
+  | 'objetivosSelecao'
   | 'viagemQuantidade'
   | 'viagemCusto'
-  | 'carroPergunta'
-  | 'carroValor'
-  | 'cursoPergunta'
-  | 'cursoValor'
+  | 'filhosQuantidade'
+  | 'filhosValor'
+  | 'objetivoInvestimentos'
+  | 'objetivoEvento'
+  | 'objetivoCarro'
+  | 'objetivoEstudos'
   | 'resumo';
+
+type ObjectiveKey = 'investimentos' | 'viagem' | 'evento' | 'filhos' | 'carro' | 'estudos';
 
 const toNum = (v: string) => Number(v.replace(/\D/g, '')) || 0;
 const formatPercent = (value: number) => `${Math.round(value)}%`;
@@ -80,21 +81,28 @@ function Onboarding() {
   const completeOnboarding = useAppStore((s) => s.completeOnboarding);
 
   const [hasAdicional, setHasAdicional] = useState<boolean | null>(null);
-  const [hasReserva, setHasReserva] = useState<boolean | null>(null);
   const [hasPlantoesMes, setHasPlantoesMes] = useState<boolean | null>(null);
-  const [wantsViagem, setWantsViagem] = useState<boolean | null>(null);
-  const [wantsCarro, setWantsCarro] = useState<boolean | null>(null);
-  const [wantsCurso, setWantsCurso] = useState<boolean | null>(null);
-
-  const [reservaAtual, setReservaAtual] = useState(0);
-  const [reservaMensal, setReservaMensal] = useState(0);
+  const [selectedObjectives, setSelectedObjectives] = useState<ObjectiveKey[]>([]);
   const [qtdNormalMes, setQtdNormalMes] = useState(0);
   const [qtdFdsMes, setQtdFdsMes] = useState(0);
   const [qtdNoturnoMes, setQtdNoturnoMes] = useState(0);
   const [viagemQuantidade, setViagemQuantidade] = useState(1);
   const [viagemCusto, setViagemCusto] = useState(0);
-  const [carroValorAnual, setCarroValorAnual] = useState(0);
-  const [cursoMensal, setCursoMensal] = useState(0);
+  const [filhosQuantidade, setFilhosQuantidade] = useState(1);
+  const [filhosValorPorFilho, setFilhosValorPorFilho] = useState(0);
+  const [investimentosMensal, setInvestimentosMensal] = useState(0);
+  const [eventoMensal, setEventoMensal] = useState(0);
+  const [carroMensal, setCarroMensal] = useState(0);
+  const [estudosMensal, setEstudosMensal] = useState(0);
+
+  const objectiveOptions: { key: ObjectiveKey; icon: string; title: string }[] = [
+    { key: 'investimentos', icon: '📈', title: 'Investimentos' },
+    { key: 'viagem', icon: '✈️', title: 'Viagem' },
+    { key: 'evento', icon: '🎉', title: 'Evento importante' },
+    { key: 'filhos', icon: '👶', title: 'Filhos' },
+    { key: 'carro', icon: '🚗', title: 'Carro' },
+    { key: 'estudos', icon: '🎓', title: 'Estudos' }
+  ];
 
   const steps = useMemo<Step[]>(() => {
     const base: Step[] = ['valor', 'adicionalPergunta'];
@@ -103,42 +111,55 @@ function Onboarding() {
     }
     base.push('imposto', 'custo', 'plantoesMesPergunta');
     if (hasPlantoesMes) base.push('plantoesMesQuantidade');
-    base.push('aposentadoria', 'reservaPergunta');
-    if (hasReserva) {
-      base.push('reservaAtual', 'reservaMensal');
+    base.push('aposentadoria', 'objetivosSelecao');
+
+    for (const objective of selectedObjectives) {
+      if (objective === 'viagem') {
+        base.push('viagemQuantidade', 'viagemCusto');
+      } else if (objective === 'filhos') {
+        base.push('filhosQuantidade', 'filhosValor');
+      } else if (objective === 'investimentos') {
+        base.push('objetivoInvestimentos');
+      } else if (objective === 'evento') {
+        base.push('objetivoEvento');
+      } else if (objective === 'carro') {
+        base.push('objetivoCarro');
+      } else if (objective === 'estudos') {
+        base.push('objetivoEstudos');
+      }
     }
-    base.push('viagemPergunta');
-    if (wantsViagem) base.push('viagemQuantidade', 'viagemCusto');
-    base.push('carroPergunta');
-    if (wantsCarro) base.push('carroValor');
-    base.push('cursoPergunta');
-    if (wantsCurso) base.push('cursoValor');
+
     base.push('resumo');
     return base;
-  }, [hasAdicional, hasReserva, hasPlantoesMes, wantsViagem, wantsCarro, wantsCurso]);
+  }, [hasAdicional, hasPlantoesMes, selectedObjectives]);
 
   const [idx, setIdx] = useState(0);
   const step = steps[idx];
 
   const onboardingGoalsPreview = useMemo<Goal[]>(() => {
     const preview: Goal[] = [];
-    if (hasReserva && reservaMensal > 0) {
+    if (selectedObjectives.includes('investimentos') && investimentosMensal > 0) {
+      preview.push({ id: 'preview-investimentos', nome: 'Investimentos', valorAnual: investimentosMensal * 12, categoria: 'outro' });
+    }
+    if (selectedObjectives.includes('evento') && eventoMensal > 0) {
+      preview.push({ id: 'preview-evento', nome: 'Evento importante', valorAnual: eventoMensal * 12, categoria: 'outro' });
+    }
+    if (selectedObjectives.includes('carro') && carroMensal > 0) {
+      preview.push({ id: 'preview-carro', nome: 'Carro', valorAnual: carroMensal * 12, categoria: 'carro' });
+    }
+    if (selectedObjectives.includes('estudos') && estudosMensal > 0) {
+      preview.push({ id: 'preview-estudos', nome: 'Estudos', valorAnual: estudosMensal * 12, categoria: 'curso' });
+    }
+    if (selectedObjectives.includes('filhos') && filhosQuantidade > 0 && filhosValorPorFilho > 0) {
       preview.push({
-        id: 'preview-reserva',
-        nome: 'Reserva de emergência',
-        valorAnual: reservaMensal * 12,
-        valorJaTem: reservaAtual,
+        id: 'preview-filhos',
+        nome: 'Filhos',
+        valorAnual: filhosQuantidade * filhosValorPorFilho * 12,
         categoria: 'outro'
       });
     }
-    if (wantsCarro && carroValorAnual > 0) {
-      preview.push({ id: 'preview-carro', nome: 'Carro', valorAnual: carroValorAnual, categoria: 'carro' });
-    }
-    if (wantsCurso && cursoMensal > 0) {
-      preview.push({ id: 'preview-curso', nome: 'Curso/Estudos', valorAnual: cursoMensal * 12, categoria: 'curso' });
-    }
     return preview;
-  }, [hasReserva, reservaMensal, reservaAtual, wantsCarro, carroValorAnual, wantsCurso, cursoMensal]);
+  }, [selectedObjectives, investimentosMensal, eventoMensal, carroMensal, estudosMensal, filhosQuantidade, filhosValorPorFilho]);
 
   const previewPlan = useMemo(() => buildPlan(profile, onboardingGoalsPreview), [profile, onboardingGoalsPreview]);
 
@@ -158,21 +179,24 @@ function Onboarding() {
         await createInitialShift('noturno', qtdNoturnoMes);
       }
 
-      if (hasReserva && reservaMensal > 0) {
+      if (selectedObjectives.includes('investimentos') && investimentosMensal > 0) {
+        await addGoal({ nome: 'Investimentos', valorAnual: investimentosMensal * 12, categoria: 'outro' });
+      }
+      if (selectedObjectives.includes('evento') && eventoMensal > 0) {
+        await addGoal({ nome: 'Evento importante', valorAnual: eventoMensal * 12, categoria: 'outro' });
+      }
+      if (selectedObjectives.includes('carro') && carroMensal > 0) {
+        await addGoal({ nome: 'Carro', valorAnual: carroMensal * 12, categoria: 'carro' });
+      }
+      if (selectedObjectives.includes('estudos') && estudosMensal > 0) {
+        await addGoal({ nome: 'Estudos', valorAnual: estudosMensal * 12, categoria: 'curso' });
+      }
+      if (selectedObjectives.includes('filhos') && filhosQuantidade > 0 && filhosValorPorFilho > 0) {
         await addGoal({
-          nome: 'Reserva de emergência',
-          valorAnual: reservaMensal * 12,
-          valorJaTem: reservaAtual,
+          nome: 'Filhos',
+          valorAnual: filhosQuantidade * filhosValorPorFilho * 12,
           categoria: 'outro'
         });
-      }
-
-      if (wantsCarro && carroValorAnual > 0) {
-        await addGoal({ nome: 'Carro', valorAnual: carroValorAnual, categoria: 'carro' });
-      }
-
-      if (wantsCurso && cursoMensal > 0) {
-        await addGoal({ nome: 'Curso/Estudos', valorAnual: cursoMensal * 12, categoria: 'curso' });
       }
 
       await completeOnboarding();
@@ -279,43 +303,37 @@ function Onboarding() {
           </>
         )}
 
-        {step === 'reservaPergunta' && (
+        {step === 'objetivosSelecao' && (
           <>
-            <div className="display">Já tem reserva de emergência?</div>
-            <div className="travel-actions">
-              <button className={`btn-choice ${hasReserva === false ? 'active' : ''}`} onClick={() => { setHasReserva(false); void next(); }}>Não</button>
-              <button className={`btn-choice ${hasReserva === true ? 'active' : ''}`} onClick={() => { setHasReserva(true); void next(); }}>Sim</button>
-            </div>
-          </>
-        )}
-
-        {step === 'reservaAtual' && (
-          <>
-            <div className="display">Quanto você já tem guardado?</div>
-            <input className="input" placeholder="R$" onKeyDown={onInputEnter} onChange={(e) => setReservaAtual(toNum(e.target.value))} />
-          </>
-        )}
-
-        {step === 'reservaMensal' && (
-          <>
-            <div className="display">Quanto quer guardar por mês para reserva?</div>
-            <input className="input" placeholder="R$" onKeyDown={onInputEnter} onChange={(e) => setReservaMensal(toNum(e.target.value))} />
-          </>
-        )}
-
-        {step === 'viagemPergunta' && (
-          <>
-            <div className="display">Quer guardar para viagens?</div>
-            <div className="travel-actions">
-              <button className={`btn-choice ${wantsViagem === false ? 'active' : ''}`} onClick={() => { setWantsViagem(false); updateProfile({ viagemAnual: 0 }); void next(); }}>Não</button>
-              <button className={`btn-choice ${wantsViagem === true ? 'active' : ''}`} onClick={() => { setWantsViagem(true); void next(); }}>Sim</button>
+            <div className="display">Em quais desses objetivos você quer investir neste ano?</div>
+            <div className="objective-select-grid">
+              {objectiveOptions.map((option) => {
+                const active = selectedObjectives.includes(option.key);
+                return (
+                  <button
+                    key={option.key}
+                    type="button"
+                    className={`objective-select-card ${active ? 'active' : ''}`}
+                    onClick={() =>
+                      setSelectedObjectives((current) =>
+                        current.includes(option.key)
+                          ? current.filter((x) => x !== option.key)
+                          : [...current, option.key]
+                      )
+                    }
+                  >
+                    <span className="objective-select-emoji">{option.icon}</span>
+                    <span className="objective-select-title">{option.title}</span>
+                  </button>
+                );
+              })}
             </div>
           </>
         )}
 
         {step === 'viagemQuantidade' && (
           <>
-            <div className="display">Quantas viagens por ano você quer fazer?</div>
+            <div className="display">Quantas viagens você quer fazer ainda este ano?</div>
             <input
               className="input"
               placeholder="Ex: 2"
@@ -345,37 +363,50 @@ function Onboarding() {
           </>
         )}
 
-        {step === 'carroPergunta' && (
+        {step === 'filhosQuantidade' && (
           <>
-            <div className="display">Quer guardar para carro?</div>
-            <div className="travel-actions">
-              <button className={`btn-choice ${wantsCarro === false ? 'active' : ''}`} onClick={() => { setWantsCarro(false); void next(); }}>Não</button>
-              <button className={`btn-choice ${wantsCarro === true ? 'active' : ''}`} onClick={() => { setWantsCarro(true); void next(); }}>Sim</button>
-            </div>
+            <div className="display">Quantos filhos você quer considerar nesta meta?</div>
+            <input
+              className="input"
+              placeholder="Ex: 2"
+              onKeyDown={onInputEnter}
+              onChange={(e) => setFilhosQuantidade(Math.max(toNum(e.target.value), 1))}
+            />
           </>
         )}
 
-        {step === 'carroValor' && (
+        {step === 'filhosValor' && (
           <>
-            <div className="display">Quanto precisa para o carro no ano?</div>
-            <input className="input" placeholder="R$" onKeyDown={onInputEnter} onChange={(e) => setCarroValorAnual(toNum(e.target.value))} />
+            <div className="display">Quanto quer guardar por mês para cada filho?</div>
+            <input className="input" placeholder="R$" onKeyDown={onInputEnter} onChange={(e) => setFilhosValorPorFilho(toNum(e.target.value))} />
           </>
         )}
 
-        {step === 'cursoPergunta' && (
+        {step === 'objetivoInvestimentos' && (
           <>
-            <div className="display">Pretende guardar para curso/estudos?</div>
-            <div className="travel-actions">
-              <button className={`btn-choice ${wantsCurso === false ? 'active' : ''}`} onClick={() => { setWantsCurso(false); void next(); }}>Não</button>
-              <button className={`btn-choice ${wantsCurso === true ? 'active' : ''}`} onClick={() => { setWantsCurso(true); void next(); }}>Sim</button>
-            </div>
+            <div className="display">Quanto quer guardar por mês para investimentos?</div>
+            <input className="input" placeholder="R$" onKeyDown={onInputEnter} onChange={(e) => setInvestimentosMensal(toNum(e.target.value))} />
           </>
         )}
 
-        {step === 'cursoValor' && (
+        {step === 'objetivoEvento' && (
           <>
-            <div className="display">Quanto quer guardar por mês para curso?</div>
-            <input className="input" placeholder="R$" onKeyDown={onInputEnter} onChange={(e) => setCursoMensal(toNum(e.target.value))} />
+            <div className="display">Quanto quer guardar por mês para evento importante?</div>
+            <input className="input" placeholder="R$" onKeyDown={onInputEnter} onChange={(e) => setEventoMensal(toNum(e.target.value))} />
+          </>
+        )}
+
+        {step === 'objetivoCarro' && (
+          <>
+            <div className="display">Quanto quer guardar por mês para carro?</div>
+            <input className="input" placeholder="R$" onKeyDown={onInputEnter} onChange={(e) => setCarroMensal(toNum(e.target.value))} />
+          </>
+        )}
+
+        {step === 'objetivoEstudos' && (
+          <>
+            <div className="display">Quanto quer guardar por mês para estudos?</div>
+            <input className="input" placeholder="R$" onKeyDown={onInputEnter} onChange={(e) => setEstudosMensal(toNum(e.target.value))} />
           </>
         )}
 
@@ -396,7 +427,13 @@ function Onboarding() {
           {idx > 0 && <button className="btn-step-back" onClick={prev}>Voltar</button>}
           <span className="progress-pill">{idx + 1}/{steps.length}</span>
         </div>
-        <button className="btn-main step-action" onClick={() => void next()}>{step === 'resumo' ? 'Concluir' : 'Continuar'}</button>
+        <button
+          className="btn-main step-action"
+          onClick={() => void next()}
+          disabled={step === 'objetivosSelecao' && selectedObjectives.length === 0}
+        >
+          {step === 'resumo' ? 'Concluir' : 'Continuar'}
+        </button>
       </div>
     </div>
   );

@@ -195,6 +195,50 @@ textarea {
   gap: 10px;
 }
 
+.objective-select-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.objective-select-card {
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: #f2f2f2;
+  min-height: 92px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 6px;
+  padding: 12px 14px;
+  color: #171717;
+  cursor: pointer;
+  transition: transform 0.15s ease, background-color 0.15s ease;
+}
+
+.objective-select-card:hover {
+  transform: translateY(-1px);
+  background: #ebebeb;
+}
+
+.objective-select-card.active {
+  background: linear-gradient(145deg, #111111, #2a2a2a);
+  border-color: #161616;
+  color: #ffffff;
+}
+
+.objective-select-emoji {
+  font-size: 22px;
+  line-height: 1;
+}
+
+.objective-select-title {
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
 .btn-choice {
   border: 1px solid var(--line);
   border-radius: 12px;
@@ -235,6 +279,13 @@ textarea {
 .btn-main:hover {
   transform: translateY(-1px);
   filter: brightness(1.03);
+}
+
+.btn-main:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+  transform: none;
+  filter: none;
 }
 
 .btn-secondary {
