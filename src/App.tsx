@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type KeyboardEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { useAppStore } from './store/useAppStore';
 import { profileRepository } from './repositories';
 import { formatBRL } from './utils/format';
@@ -97,6 +97,7 @@ function Onboarding() {
   const [casaTipo, setCasaTipo] = useState<'entrada' | 'reforma' | null>(null);
   const [casaValorAnual, setCasaValorAnual] = useState(0);
   const [isFinalizing, setIsFinalizing] = useState(false);
+  const finalizingRef = useRef(false);
 
   const objectiveOptions: { key: ObjectiveKey; icon: string; title: string; subtitle?: string }[] = [
     { key: 'investimentos', icon: '📈', title: 'Investimentos' },
@@ -168,7 +169,8 @@ function Onboarding() {
 
   const next = async () => {
     if (step === 'resumo') {
-      if (isFinalizing) return;
+      if (finalizingRef.current || isFinalizing) return;
+      finalizingRef.current = true;
       setIsFinalizing(true);
       try {
         const createInitialShift = async (tipo: ShiftType, count: number) => {
@@ -209,6 +211,7 @@ function Onboarding() {
 
         await completeOnboarding();
       } finally {
+        finalizingRef.current = false;
         setIsFinalizing(false);
       }
       return;
