@@ -141,6 +141,21 @@ textarea {
   font-weight: 700;
 }
 
+.topic-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  width: fit-content;
+  padding: 6px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: #f5f5f5;
+  color: #505050;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
 .simulacao-title {
   font-family: "Helvetica Neue Local", "Helvetica Neue", Helvetica, Arial, sans-serif;
   font-weight: 300;

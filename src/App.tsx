@@ -107,6 +107,14 @@ function Onboarding() {
     { key: 'carro', icon: '🚗', title: 'Carro', subtitle: '(Compra ou troca)' },
     { key: 'casa', icon: '🏠', title: 'Casa', subtitle: '(Entrada ou reforma)' }
   ];
+  const topicMeta: Record<ObjectiveKey, { icon: string; title: string }> = {
+    investimentos: { icon: '📈', title: 'Investimentos' },
+    viagem: { icon: '✈️', title: 'Viagem' },
+    estudos: { icon: '🎓', title: 'Estudos' },
+    congresso: { icon: '🧑‍⚕️', title: 'Congresso' },
+    carro: { icon: '🚗', title: 'Carro' },
+    casa: { icon: '🏠', title: 'Casa' }
+  };
 
   const steps = useMemo<Step[]>(() => {
     const base: Step[] = ['valor', 'adicionalPergunta'];
@@ -334,7 +342,8 @@ function Onboarding() {
 
         {step === 'viagemQuantidade' && (
           <>
-            <div className="display question-prompt">Quantas viagens você quer fazer <strong>até o final do ano</strong>?</div>
+            <div className="topic-chip">{topicMeta.viagem.icon} {topicMeta.viagem.title}</div>
+            <div className="display question-prompt">Quantas <strong>viagens</strong> você quer planejar até o final do ano?</div>
             <input
               className="input"
               placeholder="Ex: 2"
@@ -346,7 +355,8 @@ function Onboarding() {
 
         {step === 'viagemCusto' && (
           <>
-            <div className="display question-prompt">Quanto você gasta <strong>em média por viagem</strong>?</div>
+            <div className="topic-chip">{topicMeta.viagem.icon} {topicMeta.viagem.title}</div>
+            <div className="display question-prompt">Quanto você <strong>gasta</strong> em média por viagem?</div>
             <input
               className="input"
               placeholder="R$"
@@ -362,21 +372,24 @@ function Onboarding() {
 
         {step === 'objetivoInvestimentos' && (
           <>
-            <div className="display question-prompt">Quanto você quer <strong>investir por mês</strong> esse ano?</div>
+            <div className="topic-chip">{topicMeta.investimentos.icon} {topicMeta.investimentos.title}</div>
+            <div className="display question-prompt">Quanto você quer <strong>investir</strong> por mês?</div>
             <input className="input" placeholder="R$" onKeyDown={onInputEnter} onChange={(e) => setInvestimentosMensal(toNum(e.target.value))} />
           </>
         )}
 
         {step === 'objetivoEstudos' && (
           <>
-            <div className="display question-prompt">Quanto você quer <strong>investir por mês</strong> em estudos?</div>
+            <div className="topic-chip">{topicMeta.estudos.icon} {topicMeta.estudos.title}</div>
+            <div className="display question-prompt">Quanto você quer investir por mês em <strong>estudos</strong>?</div>
             <input className="input" placeholder="R$" onKeyDown={onInputEnter} onChange={(e) => setEstudosMensal(toNum(e.target.value))} />
           </>
         )}
 
         {step === 'congressoQuantidade' && (
           <>
-            <div className="display question-prompt">Quantos congressos você quer participar <strong>até o final do ano</strong>?</div>
+            <div className="topic-chip">{topicMeta.congresso.icon} {topicMeta.congresso.title}</div>
+            <div className="display question-prompt">Quantos <strong>congressos</strong> você quer planejar até o final do ano?</div>
             <input
               className="input"
               placeholder="Ex: 2"
@@ -388,13 +401,15 @@ function Onboarding() {
 
         {step === 'congressoCusto' && (
           <>
-            <div className="display question-prompt">Quanto você gasta <strong>em média por congresso</strong>?</div>
+            <div className="topic-chip">{topicMeta.congresso.icon} {topicMeta.congresso.title}</div>
+            <div className="display question-prompt">Quanto você <strong>gasta</strong> em média por congresso?</div>
             <input className="input" placeholder="R$" onKeyDown={onInputEnter} onChange={(e) => setCongressoCusto(toNum(e.target.value))} />
           </>
         )}
 
         {step === 'objetivoCarroTipo' && (
           <>
+            <div className="topic-chip">{topicMeta.carro.icon} {topicMeta.carro.title}</div>
             <div className="display question-prompt">Você vai <strong>trocar</strong> de carro ou <strong>comprar</strong> um novo?</div>
             <div className="travel-actions">
               <button className={`btn-choice ${carroTipo === 'trocar' ? 'active' : ''}`} onClick={() => { setCarroTipo('trocar'); void next(); }}>Trocar</button>
@@ -405,14 +420,16 @@ function Onboarding() {
 
         {step === 'objetivoCarro' && (
           <>
-            <div className="display question-prompt">Quanto você <strong>precisa</strong> até o final do ano?</div>
+            <div className="topic-chip">{topicMeta.carro.icon} {topicMeta.carro.title}</div>
+            <div className="display question-prompt">Quanto você <strong>precisa</strong> para esse carro?</div>
             <input className="input" placeholder="R$" onKeyDown={onInputEnter} onChange={(e) => setCarroValorAnual(toNum(e.target.value))} />
           </>
         )}
 
         {step === 'objetivoCasaTipo' && (
           <>
-            <div className="display question-prompt">Você vai dar <strong>entrada</strong> ou fazer uma <strong>reforma</strong>?</div>
+            <div className="topic-chip">{topicMeta.casa.icon} {topicMeta.casa.title}</div>
+            <div className="display question-prompt">Você precisa da <strong>entrada</strong> de uma nova casa ou vai fazer uma <strong>reforma</strong>?</div>
             <div className="travel-actions">
               <button className={`btn-choice ${casaTipo === 'entrada' ? 'active' : ''}`} onClick={() => { setCasaTipo('entrada'); void next(); }}>Entrada</button>
               <button className={`btn-choice ${casaTipo === 'reforma' ? 'active' : ''}`} onClick={() => { setCasaTipo('reforma'); void next(); }}>Reforma</button>
@@ -422,7 +439,8 @@ function Onboarding() {
 
         {step === 'objetivoCasa' && (
           <>
-            <div className="display question-prompt">Quanto você <strong>precisa</strong> até o final do ano?</div>
+            <div className="topic-chip">{topicMeta.casa.icon} {topicMeta.casa.title}</div>
+            <div className="display question-prompt">Quanto você <strong>precisa</strong> para essa {casaTipo === 'reforma' ? 'reforma' : 'entrada'}?</div>
             <input className="input" placeholder="R$" onKeyDown={onInputEnter} onChange={(e) => setCasaValorAnual(toNum(e.target.value))} />
           </>
         )}
