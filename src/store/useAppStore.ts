@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { financialSettingsRepository, goalsRepository, profileRepository, shiftsRepository } from '../repositories';
+import { financialSettingsRepository, goalsRepository, profileRepository, shiftsRepository, simulationsRepository } from '../repositories';
 import type { GoalCategoryDb, GoalRow, ShiftRow } from '../types/database';
 import type { FinancialPlan, Goal, Shift, ShiftType, SimulationScenario, UserProfile } from '../types/domain';
 import { buildPlan, countCompletedShiftsInMonth, plantoesRestantesMes, progressoMensalPercentual, runSimulation } from '../utils/calculations';
@@ -173,9 +173,7 @@ export const useAppStore = create<AppState>()((set, get) => ({
     try {
       await Promise.all([
         profileRepository.upsertProfile({
-          full_name: next.nome,
-          email: null,
-          avatar_url: null
+          full_name: next.nome
         }),
         financialSettingsRepository.upsertCurrentUserSettings({
           base_shift_value: next.valorPlantao,
@@ -268,7 +266,19 @@ export const useAppStore = create<AppState>()((set, get) => ({
   },
   runScenario: async (shiftValue) => {
     const s = get();
-    set({ simulation: runSimulation(s.profile, s.plan, shiftValue) });
+    const scenario = runSimulation(s.profile, s.plan, shiftValue);
+    set({ simulation: scenario });
+    try {
+      await simulationsRepository.createSimulation({
+        simulated_shift_value: scenario.valorPlantaoSimulado,
+        required_shifts_until_year_end: scenario.plantoesAnoSimulado,
+        monthly_reduction: scenario.economiaPlantoesMes,
+        annual_reduction: scenario.economiaPlantoesAno,
+        freedom_percent: Number(scenario.liberdadePercentual.toFixed(2))
+      });
+    } catch (error) {
+      console.error('Failed to persist simulation', error);
+    }
   },
   clearSimulation: () => set({ simulation: null }),
   recompute: () => {
@@ -317,7 +327,7 @@ export const useAppStore = create<AppState>()((set, get) => ({
         travel_annual_target: 0,
         started_tracking_at: null
       });
-      await profileRepository.upsertProfile({ full_name: currentName, email: null, avatar_url: null });
+      await profileRepository.upsertProfile({ full_name: currentName });
       await get().hydrateFromSupabase();
     } catch (error) {
       console.error('Failed to restart onboarding in cloud', error);

@@ -18,7 +18,7 @@ export const profileRepository = {
     return data as ProfileRow;
   },
 
-  async upsertProfile(input: Pick<ProfileRow, 'full_name' | 'avatar_url' | 'email'>) {
+  async upsertProfile(input: Partial<Pick<ProfileRow, 'full_name' | 'avatar_url' | 'email'>>) {
     const client = getSupabaseClient();
     const { data: auth } = await client.auth.getUser();
     const userId = auth.user?.id;
