@@ -1,14 +1,15 @@
 import { create } from 'zustand';
-import { persist, createJSONStorage } from 'zustand/middleware';
 import { mockGoals, mockProfile, mockShifts } from '../mocks/seed';
+import { financialSettingsRepository, goalsRepository, profileRepository, shiftsRepository } from '../repositories';
+import type { GoalCategoryDb, GoalRow, ShiftRow } from '../types/database';
 import type { FinancialPlan, Goal, Shift, ShiftType, SimulationScenario, UserProfile } from '../types/domain';
 import { buildPlan, countCompletedShiftsInMonth, plantoesRestantesMes, progressoMensalPercentual, runSimulation } from '../utils/calculations';
 
 interface AddShiftInput { data: string; tipo: ShiftType; }
-
 type Tab = 'home' | 'metas' | 'simulacao' | 'plantoes' | 'perfil';
 
 interface AppState {
+  isHydratedFromCloud: boolean;
   onboardingCompleted: boolean;
   tab: Tab;
   profile: UserProfile;
@@ -18,24 +19,27 @@ interface AppState {
   monthlyProgressPercent: number;
   remainingMonthlyShifts: number;
   simulation: SimulationScenario | null;
-  completeOnboarding: () => void;
+  completeOnboarding: () => Promise<void>;
+  markHydrationPending: () => void;
+  hydrateFromSupabase: () => Promise<void>;
   setTab: (tab: Tab) => void;
-  updateProfile: (patch: Partial<UserProfile>) => void;
-  addGoal: (goal: Omit<Goal, 'id'>) => void;
-  addShift: (input: AddShiftInput) => void;
-  updateShift: (id: string, patch: Partial<Shift>) => void;
-  removeShift: (id: string) => void;
-  runScenario: (shiftValue: number) => void;
+  updateProfile: (patch: Partial<UserProfile>) => Promise<void>;
+  addGoal: (goal: Omit<Goal, 'id'>) => Promise<void>;
+  addShift: (input: AddShiftInput) => Promise<void>;
+  updateShift: (id: string, patch: Partial<Shift>) => Promise<void>;
+  removeShift: (id: string) => Promise<void>;
+  runScenario: (shiftValue: number) => Promise<void>;
   clearSimulation: () => void;
   recompute: () => void;
   resetToMock: () => void;
-  restartOnboarding: () => void;
+  restartOnboarding: () => Promise<void>;
 }
 
 const initial = () => {
   const plan = buildPlan(mockProfile, mockGoals, mockShifts);
   const completed = countCompletedShiftsInMonth(mockShifts);
   return {
+    isHydratedFromCloud: false,
     onboardingCompleted: false,
     tab: 'home' as Tab,
     profile: mockProfile,
@@ -48,75 +52,252 @@ const initial = () => {
   };
 };
 
-export const useAppStore = create<AppState>()(
-  persist(
-    (set, get) => ({
-      ...initial(),
-      completeOnboarding: () => set({ onboardingCompleted: true }),
-      setTab: (tab) => set({ tab }),
-      updateProfile: (patch) => {
-        set((s) => ({ profile: { ...s.profile, ...patch } }));
-        get().recompute();
-      },
-      addGoal: (goal) => {
-        set((s) => ({ goals: [...s.goals, { ...goal, id: `${Date.now()}` }] }));
-        get().recompute();
-      },
-      addShift: ({ data, tipo }) => {
-        const p = get().profile;
-        const base = p.valorPlantao;
-        const acrescimo = tipo === 'noturno' ? p.adicionalNoturno : tipo === 'final_de_semana' ? p.adicionalFinalSemana : 0;
-        const valor = base + acrescimo;
-        set((s) => ({ shifts: [...s.shifts, { id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`, valor, data, tipo, concluido: true }] }));
-        get().recompute();
-      },
-      updateShift: (id, patch) => {
-        set((s) => ({
-          shifts: s.shifts.map((shift) => (shift.id === id ? { ...shift, ...patch } : shift))
-        }));
-        get().recompute();
-      },
-      removeShift: (id) => {
-        set((s) => ({ shifts: s.shifts.filter((shift) => shift.id !== id) }));
-        get().recompute();
-      },
-      runScenario: (shiftValue) => {
-        const s = get();
-        set({ simulation: runSimulation(s.profile, s.plan, shiftValue) });
-      },
-      clearSimulation: () => set({ simulation: null }),
-      recompute: () => {
-        const s = get();
-        const plan = buildPlan(s.profile, s.goals, s.shifts);
-        const completed = countCompletedShiftsInMonth(s.shifts);
-        set({
-          plan,
-          monthlyProgressPercent: progressoMensalPercentual(completed, plan.plantoesMes),
-          remainingMonthlyShifts: plantoesRestantesMes(plan.plantoesMes, completed)
-        });
-      },
-      resetToMock: () => set(initial()),
-      restartOnboarding: () => {
-        const currentName = get().profile.nome;
-        set((s) => ({
-          onboardingCompleted: false,
-          tab: 'home',
-          goals: [],
-          profile: {
-            ...s.profile,
-            nome: currentName,
-            valorPlantao: 0,
-            adicionalNoturno: 0,
-            adicionalFinalSemana: 0,
-            impostoPercentual: 0,
-            custoFixoMensal: 0,
-            aposentadoriaMensal: 0,
-            viagemAnual: 0
-          }
-        }));
-        get().recompute();
+const mapGoalCategory = (value: string): Goal['categoria'] => {
+  const allowed: GoalCategoryDb[] = ['carro', 'consultorio', 'curso', 'mudanca', 'equipamentos', 'outro'];
+  return (allowed.includes(value as GoalCategoryDb) ? value : 'outro') as Goal['categoria'];
+};
+
+const mapShiftType = (value: string): ShiftType =>
+  value === 'noturno' || value === 'final_de_semana' || value === 'extra' ? value : 'semana';
+
+const toDomainProfile = (fullName: string | null, settings: Awaited<ReturnType<typeof financialSettingsRepository.getCurrentUserSettings>>): UserProfile => ({
+  nome: fullName?.trim() || 'Usuário',
+  valorPlantao: Number(settings?.base_shift_value ?? 0),
+  adicionalNoturno: Number(settings?.night_shift_extra ?? 0),
+  adicionalFinalSemana: Number(settings?.weekend_shift_extra ?? 0),
+  impostoPercentual: Number(settings?.tax_percent ?? 0),
+  custoFixoMensal: Number(settings?.monthly_fixed_cost ?? 0),
+  aposentadoriaMensal: Number(settings?.retirement_monthly ?? 0),
+  viagemAnual: Number(settings?.travel_annual_target ?? 0)
+});
+
+const toDomainGoal = (goal: GoalRow): Goal => ({
+  id: goal.id,
+  nome: goal.name,
+  valorAnual: Number(goal.annual_target_value),
+  valorJaTem: Number(goal.already_saved_value),
+  categoria: mapGoalCategory(goal.category)
+});
+
+const toDomainShift = (shift: ShiftRow): Shift => ({
+  id: shift.id,
+  data: new Date(`${shift.shift_date}T12:00:00`).toISOString(),
+  valor: Number(shift.gross_value),
+  tipo: mapShiftType(shift.shift_type),
+  concluido: shift.is_completed
+});
+
+const toDbShiftType = (tipo: ShiftType): ShiftRow['shift_type'] =>
+  tipo === 'noturno' || tipo === 'final_de_semana' || tipo === 'extra' ? tipo : 'semana';
+
+export const useAppStore = create<AppState>()((set, get) => ({
+  ...initial(),
+  markHydrationPending: () => set({ isHydratedFromCloud: false }),
+  completeOnboarding: async () => {
+    set({ onboardingCompleted: true, tab: 'home' });
+    const s = get();
+    try {
+      await financialSettingsRepository.upsertCurrentUserSettings({
+        started_tracking_at: new Date().toISOString().slice(0, 10)
+      });
+    } catch (error) {
+      console.error('Failed to persist onboarding completion', error);
+    }
+  },
+  hydrateFromSupabase: async () => {
+    try {
+      const [profileRow, settings, goalsRows, shiftsRows] = await Promise.all([
+        profileRepository.getCurrentUserProfile(),
+        financialSettingsRepository.getCurrentUserSettings(),
+        goalsRepository.listCurrentUserGoals(false),
+        shiftsRepository.listCurrentUserShifts({ includeIncomplete: true })
+      ]);
+
+      if (!settings) return;
+
+      const profile = toDomainProfile(profileRow?.full_name ?? null, settings);
+      const goals = goalsRows.map(toDomainGoal);
+      const shifts = shiftsRows.map(toDomainShift);
+      const plan = buildPlan(profile, goals, shifts);
+      const completed = countCompletedShiftsInMonth(shifts);
+      const onboardingCompleted =
+        Boolean(settings.started_tracking_at) ||
+        profile.valorPlantao > 0 ||
+        shifts.length > 0 ||
+        goals.length > 0;
+
+      set({
+        isHydratedFromCloud: true,
+        onboardingCompleted,
+        profile,
+        goals,
+        shifts,
+        plan,
+        monthlyProgressPercent: progressoMensalPercentual(completed, plan.plantoesMes),
+        remainingMonthlyShifts: plantoesRestantesMes(plan.plantoesMes, completed),
+        simulation: null
+      });
+    } catch (error) {
+      console.error('Failed to hydrate from Supabase', error);
+    }
+  },
+  setTab: (tab) => set({ tab }),
+  updateProfile: async (patch) => {
+    set((s) => ({ profile: { ...s.profile, ...patch } }));
+    get().recompute();
+
+    const next = get().profile;
+    try {
+      await Promise.all([
+        profileRepository.upsertProfile({
+          full_name: next.nome,
+          email: null,
+          avatar_url: null
+        }),
+        financialSettingsRepository.upsertCurrentUserSettings({
+          base_shift_value: next.valorPlantao,
+          night_shift_extra: next.adicionalNoturno,
+          weekend_shift_extra: next.adicionalFinalSemana,
+          tax_percent: next.impostoPercentual,
+          monthly_fixed_cost: next.custoFixoMensal,
+          retirement_monthly: next.aposentadoriaMensal,
+          travel_annual_target: next.viagemAnual
+        })
+      ]);
+    } catch (error) {
+      console.error('Failed to persist profile', error);
+    }
+  },
+  addGoal: async (goal) => {
+    const optimisticGoal: Goal = { ...goal, id: `tmp-${Date.now()}` };
+    set((s) => ({ goals: [...s.goals, optimisticGoal] }));
+    get().recompute();
+    try {
+      await goalsRepository.createGoal({
+        name: goal.nome,
+        category: goal.categoria,
+        annual_target_value: goal.valorAnual,
+        already_saved_value: goal.valorJaTem ?? 0,
+        is_active: true
+      });
+      await get().hydrateFromSupabase();
+    } catch (error) {
+      console.error('Failed to persist goal', error);
+      await get().hydrateFromSupabase();
+    }
+  },
+  addShift: async ({ data, tipo }) => {
+    const p = get().profile;
+    const base = p.valorPlantao;
+    const acrescimo = tipo === 'noturno' ? p.adicionalNoturno : tipo === 'final_de_semana' ? p.adicionalFinalSemana : 0;
+    const valor = base + acrescimo;
+    const optimisticShift: Shift = { id: `tmp-${Date.now()}`, valor, data, tipo, concluido: true };
+    set((s) => ({ shifts: [...s.shifts, optimisticShift] }));
+    get().recompute();
+    try {
+      await shiftsRepository.createShift({
+        shift_date: new Date(data).toISOString().slice(0, 10),
+        shift_type: toDbShiftType(tipo),
+        gross_value: valor,
+        net_value: valor * (1 - Math.min(Math.max(p.impostoPercentual, 0), 100) / 100),
+        is_completed: true,
+        source: 'manual',
+        notes: null
+      });
+      await get().hydrateFromSupabase();
+    } catch (error) {
+      console.error('Failed to persist shift', error);
+      await get().hydrateFromSupabase();
+    }
+  },
+  updateShift: async (id, patch) => {
+    set((s) => ({
+      shifts: s.shifts.map((shift) => (shift.id === id ? { ...shift, ...patch } : shift))
+    }));
+    get().recompute();
+    try {
+      const current = get().shifts.find((s) => s.id === id);
+      if (!current || current.id.startsWith('tmp-')) return;
+      const imposto = get().profile.impostoPercentual;
+      await shiftsRepository.updateShift(id, {
+        shift_date: new Date(current.data).toISOString().slice(0, 10),
+        shift_type: toDbShiftType(current.tipo),
+        gross_value: current.valor,
+        net_value: current.valor * (1 - Math.min(Math.max(imposto, 0), 100) / 100),
+        is_completed: current.concluido
+      });
+    } catch (error) {
+      console.error('Failed to update shift', error);
+      await get().hydrateFromSupabase();
+    }
+  },
+  removeShift: async (id) => {
+    set((s) => ({ shifts: s.shifts.filter((shift) => shift.id !== id) }));
+    get().recompute();
+    try {
+      if (!id.startsWith('tmp-')) {
+        await shiftsRepository.deleteShift(id);
       }
-    }),
-    { name: 'plantoes-web-v3', storage: createJSONStorage(() => localStorage) }
-  )
-);
+    } catch (error) {
+      console.error('Failed to remove shift', error);
+      await get().hydrateFromSupabase();
+    }
+  },
+  runScenario: async (shiftValue) => {
+    const s = get();
+    set({ simulation: runSimulation(s.profile, s.plan, shiftValue) });
+  },
+  clearSimulation: () => set({ simulation: null }),
+  recompute: () => {
+    const s = get();
+    const plan = buildPlan(s.profile, s.goals, s.shifts);
+    const completed = countCompletedShiftsInMonth(s.shifts);
+    set({
+      plan,
+      monthlyProgressPercent: progressoMensalPercentual(completed, plan.plantoesMes),
+      remainingMonthlyShifts: plantoesRestantesMes(plan.plantoesMes, completed)
+    });
+  },
+  resetToMock: () => set(initial()),
+  restartOnboarding: async () => {
+    const currentName = get().profile.nome;
+    const resetProfile: UserProfile = {
+      nome: currentName,
+      valorPlantao: 0,
+      adicionalNoturno: 0,
+      adicionalFinalSemana: 0,
+      impostoPercentual: 0,
+      custoFixoMensal: 0,
+      aposentadoriaMensal: 0,
+      viagemAnual: 0
+    };
+    set({
+      onboardingCompleted: false,
+      tab: 'home',
+      goals: [],
+      shifts: [],
+      profile: resetProfile
+    });
+    get().recompute();
+    try {
+      const allGoals = await goalsRepository.listCurrentUserGoals(true);
+      await Promise.all(allGoals.map((g) => goalsRepository.deleteGoal(g.id)));
+      const allShifts = await shiftsRepository.listCurrentUserShifts({ includeIncomplete: true });
+      await Promise.all(allShifts.map((s) => shiftsRepository.deleteShift(s.id)));
+      await financialSettingsRepository.upsertCurrentUserSettings({
+        base_shift_value: 0,
+        night_shift_extra: 0,
+        weekend_shift_extra: 0,
+        tax_percent: 0,
+        monthly_fixed_cost: 0,
+        retirement_monthly: 0,
+        travel_annual_target: 0,
+        started_tracking_at: null
+      });
+      await profileRepository.upsertProfile({ full_name: currentName, email: null, avatar_url: null });
+      await get().hydrateFromSupabase();
+    } catch (error) {
+      console.error('Failed to restart onboarding in cloud', error);
+    }
+  }
+}));

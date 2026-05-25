@@ -1051,9 +1051,12 @@ export function App() {
   const [loginLoading, setLoginLoading] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
   const onboardingCompleted = useAppStore((s) => s.onboardingCompleted);
+  const isHydratedFromCloud = useAppStore((s) => s.isHydratedFromCloud);
   const tab = useAppStore((s) => s.tab);
   const setTab = useAppStore((s) => s.setTab);
   const recompute = useAppStore((s) => s.recompute);
+  const hydrateFromSupabase = useAppStore((s) => s.hydrateFromSupabase);
+  const markHydrationPending = useAppStore((s) => s.markHydrationPending);
 
   useEffect(() => {
     if (!supabase) {
@@ -1070,6 +1073,7 @@ export function App() {
       setSession(newSession);
       setAuthError(null);
       if (event === 'SIGNED_IN' && newSession) {
+        markHydrationPending();
         setTab('home');
       }
     });
@@ -1077,11 +1081,16 @@ export function App() {
     return () => {
       sub.subscription.unsubscribe();
     };
-  }, [setTab]);
+  }, [markHydrationPending, setTab]);
 
   useEffect(() => {
     recompute();
   }, [recompute]);
+
+  useEffect(() => {
+    if (!session) return;
+    hydrateFromSupabase();
+  }, [session, hydrateFromSupabase]);
 
   const loginWithGoogle = async () => {
     if (loginLoading) return;
@@ -1112,6 +1121,16 @@ export function App() {
 
   if (!session) {
     return <LoginScreen loading={loginLoading} onGoogleLogin={loginWithGoogle} error={authError} />;
+  }
+
+  if (!isHydratedFromCloud) {
+    return (
+      <div className="screen auth-screen">
+        <div className="auth-card surface-card">
+          <h1 className="hero-title">Carregando dados...</h1>
+        </div>
+      </div>
+    );
   }
 
   return (
