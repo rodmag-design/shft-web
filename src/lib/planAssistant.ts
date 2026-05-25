@@ -21,9 +21,13 @@ const normalizeName = (name: string) =>
     .trim();
 
 const numberFromText = (text: string) => {
-  const match = (text || '').replace(/\./g, '').replace(',', '.').match(/(\d+(?:\.\d+)?)/);
-  if (!match) return null;
-  return Math.round(Number(match[1]));
+  const matches = Array.from((text || '').replace(/\./g, '').replace(',', '.').matchAll(/(\d+(?:\.\d+)?)/g));
+  if (matches.length === 0) return null;
+  const values = matches
+    .map((m) => Math.round(Number(m[1])))
+    .filter((v) => Number.isFinite(v) && v >= 0);
+  if (values.length === 0) return null;
+  return Math.max(...values);
 };
 
 const categoryFromGoalName = (name: string): GoalCategory => {
@@ -32,6 +36,19 @@ const categoryFromGoalName = (name: string): GoalCategory => {
   if (n.includes('casa') || n.includes('imovel') || n.includes('reforma') || n.includes('entrada')) return 'mudanca';
   if (n.includes('estudo') || n.includes('curso')) return 'curso';
   return 'outro';
+};
+
+const inferGoalNameFromMessage = (message: string): string | null => {
+  const n = normalizeName(message);
+  if (n.includes('casar') || n.includes('casamento')) return 'Casamento';
+  if (n.includes('viagem')) return 'Viagem';
+  if (n.includes('congresso')) return 'Congresso';
+  if (n.includes('estudo') || n.includes('curso')) return 'Estudos';
+  if (n.includes('carro')) return 'Carro';
+  if (n.includes('casa') || n.includes('imovel') || n.includes('reforma') || n.includes('entrada')) return 'Casa';
+  if (n.includes('filho') || n.includes('filhos')) return 'Filhos';
+  if (n.includes('evento')) return 'Evento importante';
+  return null;
 };
 
 export function buildLocalAssistantPlan(message: string, goals: Goal[]): AssistantPlan | null {
@@ -63,9 +80,12 @@ export function buildLocalAssistantPlan(message: string, goals: Goal[]): Assista
   }
 
   const addMatch = text.match(/adicionar\s+([a-zA-ZÀ-ÿ\s]+?)(\s+de\s+(\d+[.,]?\d*))?$/i) || text.match(/criar\s+meta\s+de\s+([a-zA-ZÀ-ÿ\s]+?)(\s+de\s+(\d+[.,]?\d*))?$/i);
-  if (addMatch?.[1]) {
-    const name = addMatch[1].trim();
-    const value = numberFromText(addMatch[0] ?? message) ?? 0;
+  const wantsAddGoal = /adicionar|acrescentar|incluir|novo objetivo|nova meta|criar meta|criar objetivo/.test(text);
+  if (addMatch?.[1] || wantsAddGoal) {
+    const extractedName = addMatch?.[1]?.trim();
+    const inferredName = inferGoalNameFromMessage(message);
+    const name = extractedName && extractedName.length > 1 ? extractedName : inferredName ?? 'Novo objetivo';
+    const value = numberFromText(message) ?? 0;
     actions.push({
       type: 'add_goal',
       goal: {
