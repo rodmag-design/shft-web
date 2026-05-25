@@ -247,14 +247,14 @@ function Onboarding() {
       <div className="section surface-card stack">
         {step === 'valor' && (
           <>
-            <div className="display">Qual o valor do seu plantão?</div>
+            <div className="display question-prompt">Qual o <strong>valor</strong> do seu plantão?</div>
             <input className="input" placeholder="R$" onKeyDown={onInputEnter} onChange={(e) => updateProfile({ valorPlantao: toNum(e.target.value) })} />
           </>
         )}
 
         {step === 'adicionalPergunta' && (
           <>
-            <div className="display">Recebe adicional noturno e/ou final de semana?</div>
+            <div className="display question-prompt">Recebe <strong>adicional</strong> noturno e/ou final de semana?</div>
             <div className="travel-actions">
               <button className={`btn-choice ${hasAdicional === false ? 'active' : ''}`} onClick={() => { setHasAdicional(false); void next(); }}>Não</button>
               <button className={`btn-choice ${hasAdicional === true ? 'active' : ''}`} onClick={() => { setHasAdicional(true); void next(); }}>Sim</button>
@@ -264,14 +264,14 @@ function Onboarding() {
 
         {step === 'adicionalNoturno' && (
           <>
-            <div className="display">Qual adicional por plantão noturno?</div>
+            <div className="display question-prompt">Qual adicional por plantão <strong>noturno</strong>?</div>
             <input className="input" placeholder="R$" onKeyDown={onInputEnter} onChange={(e) => updateProfile({ adicionalNoturno: toNum(e.target.value) })} />
           </>
         )}
 
         {step === 'adicionalFds' && (
           <>
-            <div className="display">Qual adicional por plantão de final de semana?</div>
+            <div className="display question-prompt">Qual adicional por plantão de <strong>final de semana</strong>?</div>
             <input className="input" placeholder="R$" onKeyDown={onInputEnter} onChange={(e) => updateProfile({ adicionalFinalSemana: toNum(e.target.value) })} />
           </>
         )}
@@ -285,7 +285,7 @@ function Onboarding() {
 
         {step === 'plantoesMesPergunta' && (
           <>
-            <div className="display">Você já fez plantões este mês?</div>
+            <div className="display question-prompt">Você já fez plantões <strong>este mês</strong>?</div>
             <div className="travel-actions">
               <button className={`btn-choice ${hasPlantoesMes === false ? 'active' : ''}`} onClick={() => { setHasPlantoesMes(false); void next(); }}>Não</button>
               <button className={`btn-choice ${hasPlantoesMes === true ? 'active' : ''}`} onClick={() => { setHasPlantoesMes(true); void next(); }}>Sim</button>
@@ -295,7 +295,7 @@ function Onboarding() {
 
         {step === 'plantoesMesQuantidade' && (
           <>
-            <div className="display">Quantos plantões já fez neste mês por tipo?</div>
+            <div className="display question-prompt">Quantos <strong>plantões</strong> já fez neste mês por tipo?</div>
             <div className="field-group">
               <label className="field-label">Normal</label>
               <input className="input" placeholder="Quantidade" onKeyDown={onInputEnter} onChange={(e) => setQtdNormalMes(toNum(e.target.value))} />
@@ -313,7 +313,7 @@ function Onboarding() {
 
         {step === 'objetivosSelecao' && (
           <>
-            <div className="display">Quais são os seus objetivos para este ano?</div>
+            <div className="display question-prompt">Quais são os seus <strong>objetivos</strong> para este ano?</div>
             <div className="objective-select-grid">
               {objectiveOptions.map((option) => {
                 const active = selectedObjectives.includes(option.key);
@@ -429,7 +429,7 @@ function Onboarding() {
         {step === 'objetivoCasaTipo' && (
           <>
             <div className="topic-chip">{topicMeta.casa.icon} {topicMeta.casa.title}</div>
-            <div className="display question-prompt">Você precisa da <strong>entrada</strong> de uma nova casa ou vai fazer uma <strong>reforma</strong>?</div>
+            <div className="display question-prompt">Você vai fazer uma <strong>reforma</strong> ou precisa pagar a <strong>entrada</strong> de um novo imóvel?</div>
             <div className="travel-actions">
               <button className={`btn-choice ${casaTipo === 'entrada' ? 'active' : ''}`} onClick={() => { setCasaTipo('entrada'); void next(); }}>Entrada</button>
               <button className={`btn-choice ${casaTipo === 'reforma' ? 'active' : ''}`} onClick={() => { setCasaTipo('reforma'); void next(); }}>Reforma</button>
