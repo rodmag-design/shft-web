@@ -142,10 +142,7 @@ export const useAppStore = create<AppState>()((set, get) => ({
       const shifts = shiftsRows.map(toDomainShift);
       const plan = buildPlan(profile, goals, shifts);
       const completed = countCompletedShiftsInMonth(shifts);
-      const onboardingCompleted =
-        Boolean(settings.started_tracking_at) ||
-        shifts.length > 0 ||
-        goals.length > 0;
+      const onboardingCompleted = Boolean(settings.started_tracking_at);
 
       set((s) => ({
         isHydratedFromCloud: true,
