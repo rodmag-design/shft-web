@@ -278,7 +278,7 @@ function Onboarding() {
 
         {step === 'custo' && (
           <>
-            <div className="display">Quanto é seu custo fixo mensal?</div>
+            <div className="display question-prompt">Quanto é seu <strong>custo fixo</strong> mensal?</div>
             <input className="input" placeholder="R$" onKeyDown={onInputEnter} onChange={(e) => updateProfile({ custoFixoMensal: toNum(e.target.value) })} />
           </>
         )}
