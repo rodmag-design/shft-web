@@ -1,13 +1,13 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { useAppStore } from './store/useAppStore';
-import { profileRepository } from './repositories';
+import { financialSettingsRepository, goalsRepository, profileRepository, shiftsRepository } from './repositories';
 import { formatBRL } from './utils/format';
 import type { Goal, Shift, ShiftType } from './types/domain';
 import { buildPlan } from './utils/calculations';
 import { LoginScreen } from './components/LoginScreen';
 import { AdvisorScreen } from './components/AdvisorScreen';
 import { isAdvisorEmail } from './lib/advisors';
-import { normalizeAssistantPlan, type AssistantPlan } from './lib/planAssistant';
+import { buildLocalAssistantPlan, normalizeAssistantPlan, type AssistantPlan } from './lib/planAssistant';
 import { supabase } from './lib/supabase';
 import type { Session } from '@supabase/supabase-js';
 
@@ -78,8 +78,7 @@ function AppMenu({ open, onClose }: { open: boolean; onClose: () => void }) {
 function Onboarding() {
   const profile = useAppStore((s) => s.profile);
   const updateProfile = useAppStore((s) => s.updateProfile);
-  const addGoal = useAppStore((s) => s.addGoal);
-  const addShift = useAppStore((s) => s.addShift);
+  const hydrateFromSupabase = useAppStore((s) => s.hydrateFromSupabase);
   const completeOnboarding = useAppStore((s) => s.completeOnboarding);
 
   const [hasAdicional, setHasAdicional] = useState<boolean | null>(null);
@@ -211,11 +210,35 @@ function Onboarding() {
       finalizingRef.current = true;
       setIsFinalizing(true);
       try {
+        await financialSettingsRepository.upsertCurrentUserSettings({
+          base_shift_value: profile.valorPlantao,
+          night_shift_extra: profile.adicionalNoturno,
+          weekend_shift_extra: profile.adicionalFinalSemana,
+          monthly_fixed_cost: profile.custoFixoMensal,
+          retirement_monthly: profile.aposentadoriaMensal,
+          travel_annual_target: profile.viagemAnual
+        });
+        await profileRepository.upsertProfile({ full_name: profile.nome });
+
         const createInitialShift = async (tipo: ShiftType, count: number) => {
           for (let i = 0; i < count; i++) {
             const data = new Date();
             data.setDate(Math.max(1, data.getDate() - i));
-            await addShift({ data: data.toISOString(), tipo });
+            const acrescimo = tipo === 'noturno'
+              ? profile.adicionalNoturno
+              : tipo === 'final_de_semana'
+                ? profile.adicionalFinalSemana
+                : 0;
+            const valor = Math.round(profile.valorPlantao + acrescimo);
+            await shiftsRepository.createShift({
+              shift_date: data.toISOString().slice(0, 10),
+              shift_type: tipo,
+              gross_value: valor,
+              net_value: valor,
+              is_completed: true,
+              source: 'manual',
+              notes: null
+            });
           }
         };
 
@@ -226,27 +249,54 @@ function Onboarding() {
         }
 
         if (selectedObjectives.includes('investimentos') && investimentosMensal > 0) {
-          await addGoal({ nome: 'Investimentos', valorAnual: investimentosMensal * 12, categoria: 'outro' });
+          await goalsRepository.createGoal({
+            name: 'Investimentos',
+            annual_target_value: investimentosMensal * 12,
+            already_saved_value: 0,
+            category: 'outro',
+            is_active: true
+          });
         }
         if (selectedObjectives.includes('estudos') && estudosMensal > 0) {
-          await addGoal({ nome: 'Estudos', valorAnual: estudosMensal * 12, categoria: 'curso' });
+          await goalsRepository.createGoal({
+            name: 'Estudos',
+            annual_target_value: estudosMensal * 12,
+            already_saved_value: 0,
+            category: 'curso',
+            is_active: true
+          });
         }
         if (selectedObjectives.includes('congresso') && congressoQuantidade > 0 && congressoCusto > 0) {
-          await addGoal({
-            nome: 'Congresso',
-            valorAnual: congressoQuantidade * congressoCusto,
-            categoria: 'outro'
+          await goalsRepository.createGoal({
+            name: 'Congresso',
+            annual_target_value: congressoQuantidade * congressoCusto,
+            already_saved_value: 0,
+            category: 'outro',
+            is_active: true
           });
         }
         if (selectedObjectives.includes('carro') && carroValorAnual > 0) {
           const nomeCarro = carroTipo === 'trocar' ? 'Carro (Troca)' : carroTipo === 'comprar' ? 'Carro (Novo)' : 'Carro';
-          await addGoal({ nome: nomeCarro, valorAnual: carroValorAnual, categoria: 'carro' });
+          await goalsRepository.createGoal({
+            name: nomeCarro,
+            annual_target_value: carroValorAnual,
+            already_saved_value: 0,
+            category: 'carro',
+            is_active: true
+          });
         }
         if (selectedObjectives.includes('casa') && casaValorAnual > 0) {
           const nomeCasa = casaTipo === 'entrada' ? 'Casa (Entrada)' : casaTipo === 'reforma' ? 'Casa (Reforma)' : 'Casa';
-          await addGoal({ nome: nomeCasa, valorAnual: casaValorAnual, categoria: 'mudanca' });
+          await goalsRepository.createGoal({
+            name: nomeCasa,
+            annual_target_value: casaValorAnual,
+            already_saved_value: 0,
+            category: 'mudanca',
+            is_active: true
+          });
         }
 
+        await hydrateFromSupabase();
         await completeOnboarding();
       } finally {
         finalizingRef.current = false;
@@ -1133,7 +1183,11 @@ function Perfil() {
         body: JSON.stringify({ message: userMessage, snapshot: { profile, goals } })
       });
       const raw = await response.json();
-      const plan = normalizeAssistantPlan(raw);
+      let plan = normalizeAssistantPlan(raw);
+      if (plan.actions.length === 0) {
+        const local = buildLocalAssistantPlan(userMessage, goals);
+        if (local) plan = local;
+      }
       setAssistantPlan(plan);
       const text = plan.needs_clarification && plan.clarification_question
         ? `${plan.summary}\n${plan.clarification_question}`

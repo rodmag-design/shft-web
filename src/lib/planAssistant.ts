@@ -13,6 +13,78 @@ export type AssistantPlan = {
   clarification_question: string | null;
 };
 
+const normalizeName = (name: string) =>
+  (name || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .trim();
+
+const numberFromText = (text: string) => {
+  const match = (text || '').replace(/\./g, '').replace(',', '.').match(/(\d+(?:\.\d+)?)/);
+  if (!match) return null;
+  return Math.round(Number(match[1]));
+};
+
+const categoryFromGoalName = (name: string): GoalCategory => {
+  const n = normalizeName(name);
+  if (n.includes('carro')) return 'carro';
+  if (n.includes('casa') || n.includes('imovel') || n.includes('reforma') || n.includes('entrada')) return 'mudanca';
+  if (n.includes('estudo') || n.includes('curso')) return 'curso';
+  return 'outro';
+};
+
+export function buildLocalAssistantPlan(message: string, goals: Goal[]): AssistantPlan | null {
+  const text = normalizeName(message);
+  const actions: AssistantAction[] = [];
+
+  if ((text.includes('plantao') || text.includes('plantoes')) && (text.includes('mudar') || text.includes('alter') || text.includes('valor') || text.includes('base'))) {
+    const value = numberFromText(message);
+    if (value && value > 0) {
+      actions.push({ type: 'update_profile', changes: { valorPlantao: value } });
+    }
+  }
+
+  if (text.includes('custo fixo') || text.includes('despesa fixa')) {
+    const value = numberFromText(message);
+    if (value !== null && value >= 0) {
+      actions.push({ type: 'update_profile', changes: { custoFixoMensal: value } });
+    }
+  }
+
+  const removeMatch = text.match(/remover\s+(meta\s+de\s+)?([a-zA-ZÀ-ÿ\s]+)/i) || text.match(/tirar\s+(meta\s+de\s+)?([a-zA-ZÀ-ÿ\s]+)/i);
+  if (removeMatch?.[2]) {
+    const hint = normalizeName(removeMatch[2]);
+    const goal = goals.find((g) => {
+      const name = normalizeName(g.nome);
+      return name.includes(hint) || hint.includes(name);
+    });
+    if (goal) actions.push({ type: 'remove_goal', goalId: goal.id });
+  }
+
+  const addMatch = text.match(/adicionar\s+([a-zA-ZÀ-ÿ\s]+?)(\s+de\s+(\d+[.,]?\d*))?$/i) || text.match(/criar\s+meta\s+de\s+([a-zA-ZÀ-ÿ\s]+?)(\s+de\s+(\d+[.,]?\d*))?$/i);
+  if (addMatch?.[1]) {
+    const name = addMatch[1].trim();
+    const value = numberFromText(addMatch[0] ?? message) ?? 0;
+    actions.push({
+      type: 'add_goal',
+      goal: {
+        nome: name[0].toUpperCase() + name.slice(1),
+        valorAnual: Math.max(value, 0),
+        categoria: categoryFromGoalName(name)
+      }
+    });
+  }
+
+  if (actions.length === 0) return null;
+  return {
+    summary: 'Preparei os ajustes solicitados. Revise e confirme para aplicar.',
+    actions,
+    needs_clarification: false,
+    clarification_question: null
+  };
+}
+
 export function normalizeAssistantPlan(raw: unknown): AssistantPlan {
   const fallback: AssistantPlan = {
     summary: 'Não consegui interpretar com segurança. Pode reformular o pedido?',
@@ -84,4 +156,3 @@ export function normalizeAssistantPlan(raw: unknown): AssistantPlan {
     clarification_question: typeof data.clarification_question === 'string' ? data.clarification_question : null
   };
 }
-
