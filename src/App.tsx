@@ -1100,7 +1100,6 @@ function Perfil() {
         <div className="kpi-grid section">
           <div className="kpi"><div className="kpi-label">Nome</div><div className="kpi-value">{profile.nome}</div></div>
           <div className="kpi"><div className="kpi-label">Plantao base</div><div className="kpi-value">{formatBRL(profile.valorPlantao)}</div></div>
-          <div className="kpi"><div className="kpi-label">Imposto médio</div><div className="kpi-value">{profile.impostoPercentual}%</div></div>
           <div className="kpi"><div className="kpi-label">Custo total no ano</div><div className="kpi-value">{formatBRL(plan.orcamentoAnualNecessario)}</div></div>
           <div className="kpi"><div className="kpi-label">Falta até dezembro</div><div className="kpi-value">{formatBRL(plan.orcamentoRestanteAteFimAno)}</div></div>
           <div className="kpi"><div className="kpi-label">Plantões até fim do ano</div><div className="kpi-value">{plan.plantoesAno}</div></div>
