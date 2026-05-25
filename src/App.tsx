@@ -1169,7 +1169,7 @@ function Perfil() {
 
         <div className="stack section">
           <button className="btn-main" onClick={() => setEditOpen(true)}>Editar perfil</button>
-          <button className="btn-secondary" onClick={() => setAssistantOpen(true)}>Refazer com assistente</button>
+          <button className="btn-secondary" onClick={() => setAssistantOpen(true)}>Ajustar plano</button>
           <button className="btn-secondary" onClick={restartOnboarding}>Refazer questionário</button>
           <button className="btn-secondary" onClick={signOut} disabled={signingOut}>{signingOut ? 'Saindo...' : 'Sair'}</button>
         </div>
