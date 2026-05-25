@@ -7,6 +7,7 @@ import { buildPlan } from './utils/calculations';
 import { LoginScreen } from './components/LoginScreen';
 import { AdvisorScreen } from './components/AdvisorScreen';
 import { isAdvisorEmail } from './lib/advisors';
+import { normalizeAssistantPlan, type AssistantPlan } from './lib/planAssistant';
 import { supabase } from './lib/supabase';
 import type { Session } from '@supabase/supabase-js';
 
@@ -1027,6 +1028,10 @@ function Perfil() {
   const shifts = useAppStore((s) => s.shifts);
   const isHydratedFromCloud = useAppStore((s) => s.isHydratedFromCloud);
   const updateProfile = useAppStore((s) => s.updateProfile);
+  const addGoal = useAppStore((s) => s.addGoal);
+  const updateGoal = useAppStore((s) => s.updateGoal);
+  const removeGoal = useAppStore((s) => s.removeGoal);
+  const hydrateFromSupabase = useAppStore((s) => s.hydrateFromSupabase);
   const restartOnboarding = useAppStore((s) => s.restartOnboarding);
   const [menuOpen, setMenuOpen] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
@@ -1039,6 +1044,12 @@ function Perfil() {
   const [adicionalNoturno, setAdicionalNoturno] = useState(String(profile.adicionalNoturno || ''));
   const [adicionalFds, setAdicionalFds] = useState(String(profile.adicionalFinalSemana || ''));
   const [imposto, setImposto] = useState(String(profile.impostoPercentual || ''));
+  const [assistantOpen, setAssistantOpen] = useState(false);
+  const [assistantInput, setAssistantInput] = useState('');
+  const [assistantLoading, setAssistantLoading] = useState(false);
+  const [assistantError, setAssistantError] = useState<string | null>(null);
+  const [assistantPlan, setAssistantPlan] = useState<AssistantPlan | null>(null);
+  const [assistantLog, setAssistantLog] = useState<{ role: 'user' | 'assistant'; text: string }[]>([]);
 
   useEffect(() => {
     let active = true;
@@ -1080,6 +1091,59 @@ function Perfil() {
     setSigningOut(false);
   };
 
+  const askAssistant = async () => {
+    if (!assistantInput.trim() || assistantLoading) return;
+    const userMessage = assistantInput.trim();
+    setAssistantInput('');
+    setAssistantLoading(true);
+    setAssistantError(null);
+    setAssistantLog((prev) => [...prev, { role: 'user', text: userMessage }]);
+    try {
+      const response = await fetch('/.netlify/functions/chat-adjust-plan', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ message: userMessage, snapshot: { profile, goals } })
+      });
+      const raw = await response.json();
+      const plan = normalizeAssistantPlan(raw);
+      setAssistantPlan(plan);
+      const text = plan.needs_clarification && plan.clarification_question
+        ? `${plan.summary}\n${plan.clarification_question}`
+        : plan.summary;
+      setAssistantLog((prev) => [...prev, { role: 'assistant', text }]);
+    } catch {
+      setAssistantError('Não consegui falar com o assistente agora. Tente novamente.');
+    } finally {
+      setAssistantLoading(false);
+    }
+  };
+
+  const applyAssistantPlan = async () => {
+    if (!assistantPlan || assistantPlan.actions.length === 0 || assistantLoading) return;
+    setAssistantLoading(true);
+    setAssistantError(null);
+    try {
+      for (const action of assistantPlan.actions) {
+        if (action.type === 'update_profile') {
+          await updateProfile(action.changes);
+        } else if (action.type === 'add_goal') {
+          await addGoal(action.goal);
+        } else if (action.type === 'update_goal') {
+          await updateGoal(action.goalId, action.changes);
+        } else if (action.type === 'remove_goal') {
+          await removeGoal(action.goalId);
+        }
+      }
+      await hydrateFromSupabase();
+      setAssistantLog((prev) => [...prev, { role: 'assistant', text: 'Mudanças aplicadas com sucesso.' }]);
+      setAssistantPlan(null);
+    } catch {
+      setAssistantError('Não consegui aplicar as mudanças. Tente novamente.');
+    } finally {
+      setAssistantLoading(false);
+    }
+  };
+
   return (
     <>
       <div className="screen content-screen">
@@ -1105,6 +1169,7 @@ function Perfil() {
 
         <div className="stack section">
           <button className="btn-main" onClick={() => setEditOpen(true)}>Editar perfil</button>
+          <button className="btn-secondary" onClick={() => setAssistantOpen(true)}>Refazer com assistente</button>
           <button className="btn-secondary" onClick={restartOnboarding}>Refazer questionário</button>
           <button className="btn-secondary" onClick={signOut} disabled={signingOut}>{signingOut ? 'Saindo...' : 'Sair'}</button>
         </div>
@@ -1156,6 +1221,53 @@ function Perfil() {
                 <input className="input" placeholder="% imposto" value={imposto} onChange={(e) => setImposto(e.target.value)} />
               </div>
               <button className="btn-main" onClick={salvarPerfil}>Salvar</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {assistantOpen && (
+        <div className="modal-overlay" onClick={() => setAssistantOpen(false)}>
+          <div className="modal" onClick={(e) => e.stopPropagation()}>
+            <h3 className="modal-title">Assistente de ajustes</h3>
+            <div className="stack">
+              <div className="field-label">Exemplos: "mudar plantão para 2200", "remover meta de casa", "adicionar congresso de 8000".</div>
+              <div className="surface-card" style={{ maxHeight: 220, overflow: 'auto' }}>
+                {assistantLog.length === 0 && <div className="field-label">Me diga o que você quer mudar no seu plano.</div>}
+                {assistantLog.map((item, index) => (
+                  <div key={`${item.role}-${index}`} style={{ marginBottom: 8 }}>
+                    <strong>{item.role === 'user' ? 'Você' : 'Assistente'}:</strong> {item.text}
+                  </div>
+                ))}
+              </div>
+              <input
+                className="input"
+                placeholder="Descreva a mudança..."
+                value={assistantInput}
+                onChange={(e) => setAssistantInput(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    void askAssistant();
+                  }
+                }}
+              />
+              <button className="btn-main" onClick={() => void askAssistant()} disabled={assistantLoading}>
+                {assistantLoading ? 'Pensando...' : 'Enviar'}
+              </button>
+
+              {assistantPlan && assistantPlan.actions.length > 0 && !assistantPlan.needs_clarification && (
+                <div className="surface-card">
+                  <div className="kpi-label">Mudanças sugeridas</div>
+                  <div style={{ marginTop: 6, marginBottom: 8 }}>{assistantPlan.summary}</div>
+                  <div className="field-label">{assistantPlan.actions.length} ação(ões) pronta(s) para aplicar</div>
+                  <button className="btn-main" style={{ marginTop: 10 }} onClick={() => void applyAssistantPlan()} disabled={assistantLoading}>
+                    {assistantLoading ? 'Aplicando...' : 'Confirmar e aplicar'}
+                  </button>
+                </div>
+              )}
+
+              {assistantError && <div className="auth-error">{assistantError}</div>}
             </div>
           </div>
         </div>

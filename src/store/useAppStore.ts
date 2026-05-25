@@ -24,6 +24,8 @@ interface AppState {
   setTab: (tab: Tab) => void;
   updateProfile: (patch: Partial<UserProfile>) => Promise<void>;
   addGoal: (goal: Omit<Goal, 'id'>) => Promise<void>;
+  updateGoal: (id: string, patch: Partial<Omit<Goal, 'id'>>) => Promise<void>;
+  removeGoal: (id: string) => Promise<void>;
   addShift: (input: AddShiftInput) => Promise<void>;
   updateShift: (id: string, patch: Partial<Shift>) => Promise<void>;
   removeShift: (id: string) => Promise<void>;
@@ -200,6 +202,37 @@ export const useAppStore = create<AppState>()((set, get) => ({
       await get().hydrateFromSupabase();
     } catch (error) {
       console.error('Failed to persist goal', error);
+      await get().hydrateFromSupabase();
+    }
+  },
+  updateGoal: async (id, patch) => {
+    set((s) => ({
+      goals: s.goals.map((goal) => (goal.id === id ? { ...goal, ...patch } : goal))
+    }));
+    get().recompute();
+    try {
+      if (!id.startsWith('tmp-')) {
+        await goalsRepository.updateGoal(id, {
+          name: patch.nome,
+          annual_target_value: patch.valorAnual,
+          already_saved_value: patch.valorJaTem,
+          category: patch.categoria
+        });
+      }
+    } catch (error) {
+      console.error('Failed to update goal', error);
+      await get().hydrateFromSupabase();
+    }
+  },
+  removeGoal: async (id) => {
+    set((s) => ({ goals: s.goals.filter((goal) => goal.id !== id) }));
+    get().recompute();
+    try {
+      if (!id.startsWith('tmp-')) {
+        await goalsRepository.deleteGoal(id);
+      }
+    } catch (error) {
+      console.error('Failed to remove goal', error);
       await get().hydrateFromSupabase();
     }
   },
