@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState, type KeyboardEvent } from 'react';
 import { useAppStore } from './store/useAppStore';
+import { profileRepository } from './repositories';
 import { formatBRL } from './utils/format';
 import type { Goal, Shift, ShiftType } from './types/domain';
 import { buildPlan } from './utils/calculations';
@@ -950,16 +951,44 @@ function Plantoes() {
 function Perfil() {
   const profile = useAppStore((s) => s.profile);
   const plan = useAppStore((s) => s.plan);
+  const goals = useAppStore((s) => s.goals);
+  const shifts = useAppStore((s) => s.shifts);
+  const isHydratedFromCloud = useAppStore((s) => s.isHydratedFromCloud);
   const updateProfile = useAppStore((s) => s.updateProfile);
   const restartOnboarding = useAppStore((s) => s.restartOnboarding);
   const [menuOpen, setMenuOpen] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
+  const [diagOpen, setDiagOpen] = useState(false);
+  const [isAdmin, setIsAdmin] = useState(false);
+  const [authUserId, setAuthUserId] = useState<string | null>(null);
   const [signingOut, setSigningOut] = useState(false);
   const [nome, setNome] = useState(profile.nome);
   const [valorPlantao, setValorPlantao] = useState(String(profile.valorPlantao || ''));
   const [adicionalNoturno, setAdicionalNoturno] = useState(String(profile.adicionalNoturno || ''));
   const [adicionalFds, setAdicionalFds] = useState(String(profile.adicionalFinalSemana || ''));
   const [imposto, setImposto] = useState(String(profile.impostoPercentual || ''));
+
+  useEffect(() => {
+    let active = true;
+    (async () => {
+      try {
+        if (!supabase) return;
+        const [{ data: authData }, profileRow] = await Promise.all([
+          supabase.auth.getUser(),
+          profileRepository.getCurrentUserProfile()
+        ]);
+        if (!active) return;
+        setAuthUserId(authData.user?.id ?? null);
+        setIsAdmin(profileRow?.role === 'admin');
+      } catch {
+        if (!active) return;
+        setIsAdmin(false);
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const salvarPerfil = () => {
     updateProfile({
@@ -1008,6 +1037,25 @@ function Perfil() {
           <button className="btn-secondary" onClick={restartOnboarding}>Refazer questionário</button>
           <button className="btn-secondary" onClick={signOut} disabled={signingOut}>{signingOut ? 'Saindo...' : 'Sair'}</button>
         </div>
+
+        {isAdmin && (
+          <div className="section surface-card diag-panel">
+            <div className="diag-head">
+              <div className="kpi-label">Diagnóstico (admin)</div>
+              <button className="diag-toggle" onClick={() => setDiagOpen((v) => !v)}>{diagOpen ? 'Ocultar' : 'Mostrar'}</button>
+            </div>
+            {diagOpen && (
+              <div className="diag-grid">
+                <div className="diag-item"><span>user_id</span><strong>{authUserId ?? '-'}</strong></div>
+                <div className="diag-item"><span>cloud_hydrated</span><strong>{isHydratedFromCloud ? 'true' : 'false'}</strong></div>
+                <div className="diag-item"><span>goals_count</span><strong>{goals.length}</strong></div>
+                <div className="diag-item"><span>shifts_count</span><strong>{shifts.length}</strong></div>
+                <div className="diag-item"><span>orcamento_anual</span><strong>{formatBRL(plan.orcamentoAnualNecessario)}</strong></div>
+                <div className="diag-item"><span>restante_ate_dez</span><strong>{formatBRL(plan.orcamentoRestanteAteFimAno)}</strong></div>
+              </div>
+            )}
+          </div>
+        )}
       </div>
       <AppMenu open={menuOpen} onClose={() => setMenuOpen(false)} />
 

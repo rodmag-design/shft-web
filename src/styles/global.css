@@ -997,6 +997,55 @@ textarea {
   color: #9b1b1b;
 }
 
+.diag-panel {
+  display: grid;
+  gap: 10px;
+}
+
+.diag-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.diag-toggle {
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: #f3f3f3;
+  padding: 6px 12px;
+  font-size: 12px;
+  font-weight: 700;
+  color: #2a2a2a;
+}
+
+.diag-grid {
+  display: grid;
+  gap: 8px;
+}
+
+.diag-item {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: #f9f9f9;
+  padding: 10px;
+  display: grid;
+  gap: 4px;
+}
+
+.diag-item span {
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #666;
+}
+
+.diag-item strong {
+  font-size: 14px;
+  line-height: 1.2;
+  color: #131313;
+  word-break: break-all;
+}
+
 .compare-list {
   display: grid;
   gap: 8px;
