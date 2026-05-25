@@ -1127,6 +1127,13 @@ function Perfil() {
   const [assistantError, setAssistantError] = useState<string | null>(null);
   const [assistantPlan, setAssistantPlan] = useState<AssistantPlan | null>(null);
   const [assistantLog, setAssistantLog] = useState<{ role: 'user' | 'assistant'; text: string }[]>([]);
+  const userInitials = useMemo(() => {
+    const parts = (profile.nome || 'Usuário').trim().split(/\s+/).filter(Boolean);
+    if (parts.length === 0) return 'US';
+    const first = parts[0]?.[0] ?? '';
+    const second = parts.length > 1 ? parts[1]?.[0] ?? '' : (parts[0]?.[1] ?? '');
+    return `${first}${second}`.toUpperCase() || 'US';
+  }, [profile.nome]);
 
   useEffect(() => {
     let active = true;
@@ -1327,40 +1334,37 @@ function Perfil() {
             <button className="assistant-close" onClick={() => setAssistantOpen(false)} aria-label="Fechar">×</button>
           </div>
           <div className="assistant-subtitle">Converse comigo para ajustar seu plano sem perder histórico.</div>
-          <div className="assistant-examples">
-            <span>mudar plantão para 2200</span>
-            <span>remover meta de casa</span>
-            <span>adicionar congresso de 8000</span>
-          </div>
+          <div className="assistant-examples-text">Exemplos: mudar plantão para 2200 · remover meta de casa · adicionar congresso de 8000</div>
 
           <div className="assistant-chat">
-            {assistantLog.length === 0 && <div className="assistant-empty">Comece escrevendo sua mudança.</div>}
             {assistantLog.map((item, index) => (
               <div key={`${item.role}-${index}`} className={`assistant-msg ${item.role === 'user' ? 'user' : 'assistant'}`}>
-                <div className="assistant-avatar">{item.role === 'user' ? 'Você' : 'AI'}</div>
+                <div className="assistant-avatar">{item.role === 'user' ? userInitials : 'AI'}</div>
                 <div className="assistant-bubble">
                   <span>{item.text}</span>
                 </div>
               </div>
             ))}
+
+            {assistantPlan && assistantPlan.actions.length > 0 && !assistantPlan.needs_clarification && (
+              <div className="assistant-msg assistant">
+                <div className="assistant-avatar">AI</div>
+                <div className="assistant-bubble assistant-approval">
+                  <div className="assistant-approval-text">{assistantPlan.summary}</div>
+                  <div className="assistant-approval-meta">{assistantPlan.actions.length} ação(ões) pronta(s) para aplicar</div>
+                  <button className="btn-main" onClick={() => void applyAssistantPlan()} disabled={assistantLoading}>
+                    {assistantLoading ? 'Aplicando...' : 'Confirmar e aplicar'}
+                  </button>
+                </div>
+              </div>
+            )}
             {assistantError && <div className="auth-error">{assistantError}</div>}
           </div>
-
-          {assistantPlan && assistantPlan.actions.length > 0 && !assistantPlan.needs_clarification && (
-            <div className="assistant-confirm">
-              <div className="kpi-label">Mudanças sugeridas</div>
-              <div className="assistant-summary">{assistantPlan.summary}</div>
-              <div className="field-label">{assistantPlan.actions.length} ação(ões) pronta(s) para aplicar</div>
-              <button className="btn-main" onClick={() => void applyAssistantPlan()} disabled={assistantLoading}>
-                {assistantLoading ? 'Aplicando...' : 'Confirmar e aplicar'}
-              </button>
-            </div>
-          )}
 
           <div className="assistant-input-row">
             <input
               className="input"
-              placeholder="Descreva a mudança..."
+              placeholder="O que você quer ajustar?"
               value={assistantInput}
               onChange={(e) => setAssistantInput(e.target.value)}
               onKeyDown={(e) => {
