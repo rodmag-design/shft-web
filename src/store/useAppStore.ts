@@ -220,7 +220,7 @@ export const useAppStore = create<AppState>()((set, get) => ({
         shift_date: new Date(data).toISOString().slice(0, 10),
         shift_type: toDbShiftType(tipo),
         gross_value: valor,
-        net_value: valor * (1 - Math.min(Math.max(p.impostoPercentual, 0), 100) / 100),
+        net_value: valor,
         is_completed: true,
         source: 'manual',
         notes: null
@@ -239,12 +239,11 @@ export const useAppStore = create<AppState>()((set, get) => ({
     try {
       const current = get().shifts.find((s) => s.id === id);
       if (!current || current.id.startsWith('tmp-')) return;
-      const imposto = get().profile.impostoPercentual;
       await shiftsRepository.updateShift(id, {
         shift_date: new Date(current.data).toISOString().slice(0, 10),
         shift_type: toDbShiftType(current.tipo),
         gross_value: current.valor,
-        net_value: current.valor * (1 - Math.min(Math.max(imposto, 0), 100) / 100),
+        net_value: current.valor,
         is_completed: current.concluido
       });
     } catch (error) {

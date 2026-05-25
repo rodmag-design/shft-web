@@ -2,10 +2,7 @@ import type { FinancialPlan, Goal, Shift, SimulationScenario, UserProfile } from
 
 const n = (v: number) => (Number.isFinite(v) && v > 0 ? v : 0);
 
-export const valorLiquidoPlantao = (valorBrutoPlantao: number, impostoPercentual: number) => {
-  const imposto = Math.min(Math.max(impostoPercentual, 0), 100);
-  return n(valorBrutoPlantao) * (1 - imposto / 100);
-};
+export const valorLiquidoPlantao = (valorBrutoPlantao: number) => n(valorBrutoPlantao);
 
 export const custoFixoAnual = (custoFixoMensal: number) => n(custoFixoMensal) * 12;
 export const investimentoAnual = (investimentoMensal: number) => n(investimentoMensal) * 12;
@@ -29,19 +26,18 @@ export const countCompletedShiftsInMonth = (shifts: Shift[], month = new Date().
     return s.concluido && d.getMonth() === month && d.getFullYear() === year;
   }).length;
 
-const receitaLiquidaAno = (shifts: Shift[], impostoPercentual: number, year = new Date().getFullYear()) => {
-  const fatorLiquido = 1 - Math.min(Math.max(impostoPercentual, 0), 100) / 100;
+const receitaLiquidaAno = (shifts: Shift[], year = new Date().getFullYear()) => {
   return shifts
     .filter((s) => s.concluido && new Date(s.data).getFullYear() === year)
-    .reduce((sum, s) => sum + n(s.valor) * fatorLiquido, 0);
+    .reduce((sum, s) => sum + n(s.valor), 0);
 };
 
 export const buildPlan = (profile: UserProfile, goals: Goal[], shifts: Shift[] = []): FinancialPlan => {
-  const valorLiquido = valorLiquidoPlantao(profile.valorPlantao, profile.impostoPercentual);
+  const valorLiquido = valorLiquidoPlantao(profile.valorPlantao);
   const orcamento = orcamentoAnualNecessario(profile.custoFixoMensal, profile.viagemAnual, profile.aposentadoriaMensal, goals);
   const mesesRestantesAno = Math.max(12 - new Date().getMonth(), 1);
   const orcamentoAteFimAno = orcamento * (mesesRestantesAno / 12);
-  const receitaAno = receitaLiquidaAno(shifts, profile.impostoPercentual);
+  const receitaAno = receitaLiquidaAno(shifts);
   const orcamentoRestante = Math.max(orcamentoAteFimAno - receitaAno, 0);
   const ano = plantoesAno(orcamentoRestante, valorLiquido);
   return {
@@ -59,7 +55,7 @@ export const buildPlan = (profile: UserProfile, goals: Goal[], shifts: Shift[] =
 };
 
 export const runSimulation = (profile: UserProfile, currentPlan: FinancialPlan, simulatedValue: number): SimulationScenario => {
-  const liquido = valorLiquidoPlantao(simulatedValue, profile.impostoPercentual);
+  const liquido = valorLiquidoPlantao(simulatedValue);
   const restanteBase = Number.isFinite(currentPlan.orcamentoRestanteAteFimAno)
     ? currentPlan.orcamentoRestanteAteFimAno
     : currentPlan.orcamentoAteFimAno;

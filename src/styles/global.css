@@ -133,6 +133,14 @@ textarea {
   text-wrap: balance;
 }
 
+.question-prompt {
+  font-weight: 300;
+}
+
+.question-prompt strong {
+  font-weight: 700;
+}
+
 .simulacao-title {
   font-family: "Helvetica Neue Local", "Helvetica Neue", Helvetica, Arial, sans-serif;
   font-weight: 300;
