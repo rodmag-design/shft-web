@@ -18,6 +18,17 @@ export const profileRepository = {
     return data as ProfileRow;
   },
 
+  async listAllProfiles() {
+    const client = getSupabaseClient();
+    const { data, error } = await client
+      .from('profiles')
+      .select('*')
+      .order('full_name', { ascending: true });
+
+    if (error) throw error;
+    return (data ?? []) as ProfileRow[];
+  },
+
   async upsertProfile(input: Partial<Pick<ProfileRow, 'full_name' | 'avatar_url' | 'email'>>) {
     const client = getSupabaseClient();
     const { data: auth } = await client.auth.getUser();

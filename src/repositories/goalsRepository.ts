@@ -56,5 +56,29 @@ export const goalsRepository = {
     const client = getSupabaseClient();
     const { error } = await client.from('goals').delete().eq('id', goalId);
     if (error) throw error;
+  },
+
+  async listGoalsByUserId(userId: string) {
+    const client = getSupabaseClient();
+    const { data, error } = await client
+      .from('goals')
+      .select('*')
+      .eq('user_id', userId)
+      .order('created_at', { ascending: false });
+
+    if (error) throw error;
+    return (data ?? []) as GoalRow[];
+  },
+
+  async createGoalForUser(userId: string, input: Omit<GoalRow, 'id' | 'user_id' | 'created_at' | 'updated_at'>) {
+    const client = getSupabaseClient();
+    const { data, error } = await client
+      .from('goals')
+      .insert({ user_id: userId, ...input })
+      .select('*')
+      .single();
+
+    if (error) throw error;
+    return data as GoalRow;
   }
 };

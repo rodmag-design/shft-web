@@ -5,6 +5,8 @@ import { formatBRL } from './utils/format';
 import type { Goal, Shift, ShiftType } from './types/domain';
 import { buildPlan } from './utils/calculations';
 import { LoginScreen } from './components/LoginScreen';
+import { AdvisorScreen } from './components/AdvisorScreen';
+import { isAdvisorEmail } from './lib/advisors';
 import { supabase } from './lib/supabase';
 import type { Session } from '@supabase/supabase-js';
 
@@ -1170,6 +1172,8 @@ export function App() {
   const [authLoading, setAuthLoading] = useState(true);
   const [loginLoading, setLoginLoading] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
+  const [isAdvisor, setIsAdvisor] = useState(false);
+  // derived synchronously from session — no DB call needed
   const onboardingCompleted = useAppStore((s) => s.onboardingCompleted);
   const isHydratedFromCloud = useAppStore((s) => s.isHydratedFromCloud);
   const tab = useAppStore((s) => s.tab);
@@ -1212,6 +1216,10 @@ export function App() {
     hydrateFromSupabase();
   }, [session, hydrateFromSupabase]);
 
+  useEffect(() => {
+    setIsAdvisor(isAdvisorEmail(session?.user.email));
+  }, [session]);
+
   const loginWithGoogle = async () => {
     if (loginLoading) return;
     if (!supabase) {
@@ -1252,6 +1260,8 @@ export function App() {
       </div>
     );
   }
+
+  if (isAdvisor) return <AdvisorScreen />;
 
   return (
     <div className="app-shell">
