@@ -32,11 +32,32 @@ const receitaLiquidaAno = (shifts: Shift[], year = new Date().getFullYear()) => 
     .reduce((sum, s) => sum + n(s.valor), 0);
 };
 
+const isGoalUntilYearEnd = (goal: Goal) => {
+  const nome = goal.nome.toLowerCase();
+  if (goal.categoria === 'carro' || goal.categoria === 'mudanca') return true;
+  if (nome.includes('congresso')) return true;
+  return false;
+};
+
 export const buildPlan = (profile: UserProfile, goals: Goal[], shifts: Shift[] = []): FinancialPlan => {
   const valorLiquido = valorLiquidoPlantao(profile.valorPlantao);
-  const orcamento = orcamentoAnualNecessario(profile.custoFixoMensal, profile.viagemAnual, profile.aposentadoriaMensal, goals);
   const mesesRestantesAno = Math.max(12 - new Date().getMonth(), 1);
-  const orcamentoAteFimAno = orcamento * (mesesRestantesAno / 12);
+
+  const objetivosMensalizados = goals.filter((goal) => !isGoalUntilYearEnd(goal));
+  const objetivosAteFimAno = goals.filter(isGoalUntilYearEnd);
+
+  const baseAnualMensalizada =
+    custoFixoAnual(profile.custoFixoMensal) +
+    investimentoAnual(profile.aposentadoriaMensal) +
+    somaObjetivosAnuais(objetivosMensalizados);
+  const baseAteFimAno = baseAnualMensalizada * (mesesRestantesAno / 12);
+
+  const metasAteFimAno =
+    n(profile.viagemAnual) +
+    somaObjetivosAnuais(objetivosAteFimAno);
+
+  const orcamentoAteFimAno = baseAteFimAno + metasAteFimAno;
+  const orcamentoAnualNecessarioTotal = baseAnualMensalizada + metasAteFimAno;
   const receitaAno = receitaLiquidaAno(shifts);
   const orcamentoRestante = Math.max(orcamentoAteFimAno - receitaAno, 0);
   const ano = plantoesAno(orcamentoRestante, valorLiquido);
@@ -46,7 +67,7 @@ export const buildPlan = (profile: UserProfile, goals: Goal[], shifts: Shift[] =
     plantoesAno: ano,
     plantoesMes: plantoesMes(ano, mesesRestantesAno),
     valorLiquidoPlantao: valorLiquido,
-    orcamentoAnualNecessario: orcamento,
+    orcamentoAnualNecessario: orcamentoAnualNecessarioTotal,
     mesesRestantesAno,
     orcamentoAteFimAno,
     receitaLiquidaAno: receitaAno,
