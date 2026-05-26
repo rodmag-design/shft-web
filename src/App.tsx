@@ -1505,6 +1505,7 @@ function Perfil() {
 }
 
 export function App() {
+  const uiVariant = String(import.meta.env.VITE_UI_VARIANT ?? 'v2').toLowerCase();
   const [session, setSession] = useState<Session | null>(null);
   const [authLoading, setAuthLoading] = useState(true);
   const [loginLoading, setLoginLoading] = useState(false);
@@ -1605,7 +1606,7 @@ export function App() {
   if (isAdvisor) return <AdvisorScreen />;
 
   return (
-    <div className="app-shell">
+    <div className={`app-shell ${uiVariant === 'v2' ? 'ui-v2' : ''}`}>
       {!onboardingCompleted ? <Onboarding /> : tab === 'home' ? <Home /> : tab === 'metas' ? <Metas /> : tab === 'simulacao' ? <Simulacao /> : tab === 'plantoes' ? <Plantoes /> : <Perfil />}
     </div>
   );
