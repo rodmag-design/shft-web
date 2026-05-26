@@ -447,6 +447,73 @@ textarea {
   font-weight: 800;
 }
 
+.onboarding-goals-summary {
+  margin-top: 14px;
+  display: grid;
+  gap: 10px;
+}
+
+.onboarding-goals-title {
+  font-size: 13px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #606060;
+  font-weight: 700;
+}
+
+.onboarding-goals-grid {
+  display: grid;
+  gap: 8px;
+}
+
+.onboarding-goal-card {
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: linear-gradient(180deg, #ffffff, #f3f3f3);
+  padding: 12px 13px;
+}
+
+.onboarding-goal-head {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.onboarding-goal-emoji {
+  font-size: 16px;
+  line-height: 1;
+}
+
+.onboarding-goal-name {
+  font-size: 15px;
+  color: #2d2d2d;
+  font-weight: 700;
+}
+
+.onboarding-goal-value {
+  margin-top: 6px;
+  font-size: 24px;
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+  color: #161616;
+  font-weight: 700;
+}
+
+.onboarding-goal-meta {
+  margin-top: 4px;
+  font-size: 13px;
+  color: #5f5f5f;
+}
+
+.onboarding-goals-empty {
+  border: 1px dashed var(--line);
+  border-radius: 12px;
+  padding: 10px 12px;
+  font-size: 14px;
+  color: #5f5f5f;
+  background: #f6f6f6;
+}
+
 .fab {
   position: absolute;
   right: 22px;

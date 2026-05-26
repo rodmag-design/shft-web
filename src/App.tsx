@@ -203,6 +203,14 @@ function Onboarding() {
   }, [selectedObjectives, investimentosMensal, estudosMensal, congressoQuantidade, congressoCusto, carroValorAnual, casaValorAnual]);
 
   const previewPlan = useMemo(() => buildPlan(profile, onboardingGoalsPreview, projectedInitialShifts), [profile, onboardingGoalsPreview, projectedInitialShifts]);
+  const previewGoalsBreakdown = useMemo(() => {
+    const shiftValue = Math.max(previewPlan.valorLiquidoPlantao, 1);
+    return onboardingGoalsPreview.map((goal) => {
+      const goalValue = Math.max(goal.valorAnual - (goal.valorJaTem ?? 0), 0);
+      const shiftsNeeded = Math.ceil(goalValue / shiftValue);
+      return { ...goal, goalValue, shiftsNeeded };
+    });
+  }, [onboardingGoalsPreview, previewPlan.valorLiquidoPlantao]);
 
   const next = async () => {
     if (step === 'resumo') {
@@ -532,6 +540,25 @@ function Onboarding() {
               <div className="kpi"><div className="kpi-label">Custo total no ano</div><div className="kpi-value">{formatBRL(previewPlan.orcamentoAnualNecessario)}</div></div>
               <div className="kpi"><div className="kpi-label">Plantões até fim do ano</div><div className="kpi-value">{previewPlan.plantoesAno}</div></div>
               <div className="kpi"><div className="kpi-label">Média por mês ({previewPlan.mesesRestantesAno} meses)</div><div className="kpi-value">{previewPlan.plantoesMes}</div></div>
+            </div>
+            <div className="onboarding-goals-summary">
+              <div className="onboarding-goals-title">Objetivo por objetivo</div>
+              {previewGoalsBreakdown.length === 0 ? (
+                <div className="onboarding-goals-empty">Você não selecionou metas anuais nesta simulação.</div>
+              ) : (
+                <div className="onboarding-goals-grid">
+                  {previewGoalsBreakdown.map((goal) => (
+                    <div className="onboarding-goal-card" key={goal.id}>
+                      <div className="onboarding-goal-head">
+                        <span className="onboarding-goal-emoji">{getGoalIcon(goal.nome)}</span>
+                        <span className="onboarding-goal-name">{goal.nome}</span>
+                      </div>
+                      <div className="onboarding-goal-value">{formatBRL(goal.goalValue)}</div>
+                      <div className="onboarding-goal-meta">{goal.shiftsNeeded} plantões para esse objetivo</div>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
           </>
         )}
