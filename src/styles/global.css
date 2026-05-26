@@ -998,6 +998,200 @@ textarea {
   background: #111111;
 }
 
+/* Sprint 2: visual mais próximo das referências (monocromático) */
+.ui-v2 .home-top {
+  margin-top: 14px;
+}
+
+.ui-v2 .home-greeting {
+  font-size: clamp(28px, 7.8vw, 40px);
+  font-weight: 700;
+}
+
+.ui-v2 .home-subtitle {
+  font-size: clamp(18px, 5.4vw, 24px);
+  color: #8a8a8a;
+}
+
+.ui-v2 .home-controls {
+  margin-top: 18px;
+  padding: 12px;
+  border-radius: 22px;
+  background: #f7f7f7;
+}
+
+.ui-v2 .home-controls-head {
+  align-items: center;
+}
+
+.ui-v2 .home-view-select-wrap {
+  background: #ececec;
+  border: 1px solid #d9d9d9;
+  border-radius: 14px;
+  padding: 6px 10px;
+}
+
+.ui-v2 .home-view-select {
+  font-size: 17px;
+  font-weight: 600;
+}
+
+.ui-v2 .home-chip {
+  border-radius: 14px;
+  background: #efefef;
+  border-color: #d7d7d7;
+  padding: 10px 14px;
+}
+
+.ui-v2 .home-inline-track,
+.ui-v2 .home-progress-bottom-track {
+  background: #dcdcdc;
+}
+
+.ui-v2 .home-inline-fill,
+.ui-v2 .home-progress-bottom {
+  background: #151515;
+}
+
+.ui-v2 .home-message {
+  margin-top: 14px;
+  padding: 16px;
+  border-radius: 24px;
+  background: #f6f6f6;
+  line-height: 1.08;
+}
+
+.ui-v2 .home-percent-number {
+  font-size: clamp(110px, 33vw, 154px);
+  letter-spacing: -0.06em;
+}
+
+.ui-v2 .home-percent-symbol {
+  font-size: clamp(58px, 16vw, 80px);
+  margin-bottom: 14px;
+}
+
+.ui-v2 .objetivos-screen {
+  background: linear-gradient(180deg, #f4f4f4, #ececec);
+}
+
+.ui-v2 .objetivos-list {
+  gap: 10px;
+}
+
+.ui-v2 .goal-progress-item {
+  padding: 14px;
+  border-radius: 24px;
+  background: #f7f7f7;
+}
+
+.ui-v2 .goal-progress-head h3 {
+  font-size: clamp(23px, 6.8vw, 30px);
+  font-weight: 700;
+}
+
+.ui-v2 .goal-progress-head small {
+  font-size: 12px;
+  color: #7a7a7a;
+}
+
+.ui-v2 .goal-progress-bar {
+  height: 12px;
+  background: #dbdbdb;
+}
+
+.ui-v2 .goal-progress-fill {
+  background: #131313;
+}
+
+.ui-v2 .goal-progress-percent {
+  font-size: 12px;
+  color: #727272;
+}
+
+.ui-v2 .goal-values-inline {
+  font-size: 16px;
+}
+
+.ui-v2 .goal-actions-row {
+  gap: 18px;
+}
+
+.ui-v2 .plantoes-head-row {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 10px;
+}
+
+.ui-v2 .plantoes-toggle {
+  background: #ededed;
+  border: 1px solid #d8d8d8;
+  border-radius: 14px;
+  padding: 4px;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+}
+
+.ui-v2 .btn-chip {
+  border-radius: 10px;
+  border-color: transparent;
+  background: transparent;
+  font-weight: 500;
+}
+
+.ui-v2 .btn-chip.active {
+  background: #ffffff;
+  color: #111;
+  border-color: #d7d7d7;
+}
+
+.ui-v2 .plantoes-month-select {
+  max-width: 100%;
+}
+
+.ui-v2 .plantoes-period-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+}
+
+.ui-v2 .chart-card {
+  border-radius: 22px;
+  background: #f7f7f7;
+}
+
+.ui-v2 .chart-bars {
+  min-height: 230px;
+  align-items: end;
+}
+
+.ui-v2 .chart-bar-track {
+  max-width: 16px;
+  width: 16px;
+  height: 150px;
+  border-radius: 999px;
+  background: #dfdfdf;
+}
+
+.ui-v2 .chart-bar-fill {
+  border-radius: 999px;
+  background: #171717;
+}
+
+.ui-v2 .chart-bar-label {
+  font-size: 10px;
+  text-transform: lowercase;
+}
+
+.ui-v2 .plantoes-summary {
+  gap: 8px;
+}
+
+.ui-v2 .compare-row {
+  border-bottom: 1px solid #e2e2e2;
+  padding-bottom: 8px;
+}
+
 .menu-panel.open {
   transform: translateX(0);
   opacity: 1;
