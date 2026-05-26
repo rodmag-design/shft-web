@@ -17,6 +17,7 @@ export interface Goal {
   nome: string;
   valorAnual: number;
   valorJaTem?: number;
+  dataFinal?: string | null;
   categoria: GoalCategory;
 }
 

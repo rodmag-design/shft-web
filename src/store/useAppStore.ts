@@ -89,6 +89,7 @@ const toDomainGoal = (goal: GoalRow): Goal => ({
   nome: goal.name,
   valorAnual: Number(goal.annual_target_value),
   valorJaTem: Number(goal.already_saved_value),
+  dataFinal: goal.target_date ?? null,
   categoria: mapGoalCategory(goal.category)
 });
 
@@ -197,6 +198,7 @@ export const useAppStore = create<AppState>()((set, get) => ({
         category: goal.categoria,
         annual_target_value: goal.valorAnual,
         already_saved_value: goal.valorJaTem ?? 0,
+        target_date: goal.dataFinal ?? null,
         is_active: true
       });
       await get().hydrateFromSupabase();
@@ -216,6 +218,7 @@ export const useAppStore = create<AppState>()((set, get) => ({
           name: patch.nome,
           annual_target_value: patch.valorAnual,
           already_saved_value: patch.valorJaTem,
+          target_date: patch.dataFinal,
           category: patch.categoria
         });
       }

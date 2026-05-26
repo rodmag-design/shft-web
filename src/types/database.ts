@@ -33,6 +33,7 @@ export interface GoalRow {
   category: GoalCategoryDb;
   annual_target_value: number;
   already_saved_value: number;
+  target_date?: string | null;
   is_active: boolean;
   created_at: string;
   updated_at: string;

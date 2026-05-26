@@ -63,6 +63,7 @@ create table if not exists public.goals (
   category text not null default 'outro',
   annual_target_value numeric(12,2) not null default 0,
   already_saved_value numeric(12,2) not null default 0,
+  target_date date,
   is_active boolean not null default true,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()

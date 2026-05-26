@@ -35,6 +35,7 @@ type Step =
 type ObjectiveKey = 'investimentos' | 'viagem' | 'estudos' | 'congresso' | 'carro' | 'casa';
 
 const toNum = (v: string) => Number(v.replace(/\D/g, '')) || 0;
+const yearEndDate = () => `${new Date().getFullYear()}-12-31`;
 
 const GOAL_ICONS: Record<string, string> = {
   aposentadoria: '👴🏻',
@@ -54,7 +55,7 @@ function AppMenu({ open, onClose }: { open: boolean; onClose: () => void }) {
   const tab = useAppStore((s) => s.tab);
   const setTab = useAppStore((s) => s.setTab);
 
-  const go = (target: 'home' | 'simulacao' | 'plantoes' | 'perfil') => {
+  const go = (target: 'home' | 'metas' | 'simulacao' | 'plantoes' | 'perfil') => {
     setTab(target);
     onClose();
   };
@@ -66,6 +67,7 @@ function AppMenu({ open, onClose }: { open: boolean; onClose: () => void }) {
         <button className="menu-close" type="button" aria-label="Fechar menu" onClick={onClose}>×</button>
         <nav className="menu-links">
           <button className={`menu-link ${tab === 'home' ? 'active' : ''}`} onClick={() => go('home')}>Home</button>
+          <button className={`menu-link ${tab === 'metas' ? 'active' : ''}`} onClick={() => go('metas')}>Objetivos</button>
           <button className={`menu-link ${tab === 'plantoes' ? 'active' : ''}`} onClick={() => go('plantoes')}>Plantões</button>
           <button className={`menu-link ${tab === 'simulacao' ? 'active' : ''}`} onClick={() => go('simulacao')}>Simulador</button>
           <button className={`menu-link ${tab === 'perfil' ? 'active' : ''}`} onClick={() => go('perfil')}>Perfil</button>
@@ -261,6 +263,7 @@ function Onboarding() {
             name: 'Investimentos',
             annual_target_value: investimentosMensal * 12,
             already_saved_value: 0,
+            target_date: yearEndDate(),
             category: 'outro',
             is_active: true
           });
@@ -270,6 +273,7 @@ function Onboarding() {
             name: 'Estudos',
             annual_target_value: estudosMensal * 12,
             already_saved_value: 0,
+            target_date: yearEndDate(),
             category: 'curso',
             is_active: true
           });
@@ -279,6 +283,7 @@ function Onboarding() {
             name: 'Congresso',
             annual_target_value: congressoQuantidade * congressoCusto,
             already_saved_value: 0,
+            target_date: yearEndDate(),
             category: 'outro',
             is_active: true
           });
@@ -289,6 +294,7 @@ function Onboarding() {
             name: nomeCarro,
             annual_target_value: carroValorAnual,
             already_saved_value: 0,
+            target_date: yearEndDate(),
             category: 'carro',
             is_active: true
           });
@@ -299,6 +305,7 @@ function Onboarding() {
             name: nomeCasa,
             annual_target_value: casaValorAnual,
             already_saved_value: 0,
+            target_date: yearEndDate(),
             category: 'mudanca',
             is_active: true
           });
@@ -741,39 +748,76 @@ function buildGoalProgress(goals: Goal[], availableAmount: number) {
 }
 
 function Metas() {
-  const profile = useAppStore((s) => s.profile);
   const goals = useAppStore((s) => s.goals);
-  const shifts = useAppStore((s) => s.shifts);
   const plan = useAppStore((s) => s.plan);
+  const updateGoal = useAppStore((s) => s.updateGoal);
+  const removeGoal = useAppStore((s) => s.removeGoal);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [editingGoal, setEditingGoal] = useState<Goal | null>(null);
+  const [deletingGoal, setDeletingGoal] = useState<Goal | null>(null);
+  const [editName, setEditName] = useState('');
+  const [editValue, setEditValue] = useState('');
+  const [editSaved, setEditSaved] = useState('');
+  const [editTargetDate, setEditTargetDate] = useState('');
+  const [saving, setSaving] = useState(false);
 
-  const nowYear = new Date().getFullYear();
-  const annualIncome = shifts
-    .filter((s) => s.concluido && new Date(s.data).getFullYear() === nowYear)
-    .reduce((sum, s) => sum + s.valor, 0);
+  const goalsWithProgress = useMemo(() => {
+    const shiftValue = Math.max(plan.valorLiquidoPlantao, 1);
+    return goals.map((goal) => {
+      const saved = Math.max(goal.valorJaTem ?? 0, 0);
+      const target = Math.max(goal.valorAnual, 0);
+      const missing = Math.max(target - saved, 0);
+      const progress = target > 0 ? Math.min((saved / target) * 100, 100) : 0;
+      const missingShifts = Math.ceil(missing / shiftValue);
+      return { goal, saved, target, missing, progress, missingShifts };
+    });
+  }, [goals, plan.valorLiquidoPlantao]);
 
-  const fixedAnnual = profile.custoFixoMensal * 12;
-  const availableForGoals = Math.max(annualIncome - fixedAnnual, 0);
+  const openEdit = (goal: Goal) => {
+    setEditingGoal(goal);
+    setEditName(goal.nome);
+    setEditValue(String(Math.round(goal.valorAnual)));
+    setEditSaved(String(Math.round(goal.valorJaTem ?? 0)));
+    setEditTargetDate(goal.dataFinal ?? yearEndDate());
+  };
 
-  const objetivos: Goal[] = [
-    ...(profile.aposentadoriaMensal > 0
-      ? [{ id: 'objetivo-aposentadoria', nome: 'Aposentadoria', valorAnual: profile.aposentadoriaMensal * 12, categoria: 'outro' as const }]
-      : []),
-    ...(profile.viagemAnual > 0
-      ? [{ id: 'objetivo-viagem', nome: 'Viagens', valorAnual: profile.viagemAnual, categoria: 'outro' as const }]
-      : []),
-    ...goals
-  ];
+  const saveGoal = async () => {
+    if (!editingGoal || saving) return;
+    const target = toNum(editValue);
+    const saved = toNum(editSaved);
+    if (!editName.trim() || target <= 0) return;
+    setSaving(true);
+    try {
+      await updateGoal(editingGoal.id, {
+        nome: editName.trim(),
+        valorAnual: target,
+        valorJaTem: saved,
+        dataFinal: editTargetDate || null
+      });
+      setEditingGoal(null);
+    } finally {
+      setSaving(false);
+    }
+  };
 
-  const progressByGoal = buildGoalProgress(objetivos, availableForGoals);
+  const confirmDelete = async () => {
+    if (!deletingGoal || saving) return;
+    setSaving(true);
+    try {
+      await removeGoal(deletingGoal.id);
+      setDeletingGoal(null);
+    } finally {
+      setSaving(false);
+    }
+  };
 
   return (
     <>
       <div className="screen objetivos-screen unified-screen">
         <div className="home-top">
           <div>
-            <h1 className="objetivos-title">Olá, <strong>{profile.nome}</strong></h1>
-            <p className="objetivos-subtitle">Como estão seus objetivos.</p>
+            <h1 className="objetivos-title">Objetivos</h1>
+            <p className="objetivos-subtitle">Visualize sua evolução meta por meta.</p>
           </div>
           <button className="home-menu" type="button" aria-label="Abrir menu" onClick={() => setMenuOpen(true)}>
             <span />
@@ -783,34 +827,79 @@ function Metas() {
         </div>
 
         <div className="objetivos-list section">
-          {progressByGoal.length === 0 && <div className="goal-empty">Seus objetivos vao aparecer aqui apos o onboarding.</div>}
-          {progressByGoal.map(({ goal, guardado, faltam }) => (
+          {goalsWithProgress.length === 0 && <div className="goal-empty">Seus objetivos vão aparecer aqui após o onboarding.</div>}
+          {goalsWithProgress.map(({ goal, saved, target, missing, progress, missingShifts }) => (
             <article key={goal.id} className="goal-progress-item surface-card">
               <div className="goal-progress-head">
                 <h3>{getGoalIcon(goal.nome)} {goal.nome}</h3>
+                <small>{formatBRL(target)}</small>
               </div>
-              <div className="goal-values-grid">
-                <div className="goal-value-box">
-                  <div className="goal-value-label">Guardado</div>
-                  <div className="goal-value-amount">{formatBRL(guardado)}</div>
+              <div className="goal-progress-bar-wrap">
+                <div className="goal-progress-bar">
+                  <div className="goal-progress-fill" style={{ width: `${progress}%` }} />
                 </div>
-                <div className="goal-value-box">
-                  <div className="goal-value-label">Meta</div>
-                  <div className="goal-value-amount">{formatBRL(goal.valorAnual)}</div>
-                </div>
-                <div className="goal-value-box">
-                  <div className="goal-value-label">Faltam</div>
-                  <div className="goal-value-amount">{formatBRL(faltam)}</div>
-                </div>
+                <div className="goal-progress-percent">{Math.round(progress)}%</div>
+              </div>
+              <div className="goal-values-inline">
+                <span>Guardado: <strong>{formatBRL(saved)}</strong></span>
+                <span>Falta: <strong>{formatBRL(missing)}</strong></span>
               </div>
               <div className="goal-shifts-note">
-                Equivale a {plan.valorLiquidoPlantao > 0 ? (guardado / plan.valorLiquidoPlantao).toFixed(1) : '0.0'} plantões líquidos.
+                Faltam <strong>{missingShifts} plantões</strong> para atingir esse objetivo.
+              </div>
+              <div className="goal-actions-row">
+                <button className="row-link" onClick={() => openEdit(goal)}>Editar</button>
+                <button className="row-link danger" onClick={() => setDeletingGoal(goal)}>Excluir</button>
               </div>
             </article>
           ))}
         </div>
       </div>
       <AppMenu open={menuOpen} onClose={() => setMenuOpen(false)} />
+
+      {editingGoal && (
+        <div className="modal-overlay" onClick={() => setEditingGoal(null)}>
+          <div className="modal" onClick={(e) => e.stopPropagation()}>
+            <h3 className="modal-title">Editar objetivo</h3>
+            <div className="stack">
+              <div className="field-group">
+                <label className="field-label">Nome</label>
+                <input className="input" value={editName} onChange={(e) => setEditName(e.target.value)} />
+              </div>
+              <div className="field-group">
+                <label className="field-label">Valor final</label>
+                <input className="input" value={editValue} onChange={(e) => setEditValue(e.target.value)} />
+              </div>
+              <div className="field-group">
+                <label className="field-label">Valor já guardado</label>
+                <input className="input" value={editSaved} onChange={(e) => setEditSaved(e.target.value)} />
+              </div>
+              <div className="field-group">
+                <label className="field-label">Data final</label>
+                <input className="input" type="date" value={editTargetDate} onChange={(e) => setEditTargetDate(e.target.value)} />
+              </div>
+              <button className="btn-main" onClick={() => void saveGoal()} disabled={saving || !editName.trim() || toNum(editValue) <= 0}>
+                {saving ? 'Salvando...' : 'Salvar alterações'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {deletingGoal && (
+        <div className="modal-overlay" onClick={() => setDeletingGoal(null)}>
+          <div className="modal" onClick={(e) => e.stopPropagation()}>
+            <h3 className="modal-title">Excluir objetivo</h3>
+            <p className="hero-subtitle">Essa ação não pode ser desfeita. Confirma a exclusão de <strong>{deletingGoal.nome}</strong>?</p>
+            <div className="stack">
+              <button className="btn-secondary" onClick={() => setDeletingGoal(null)}>Cancelar</button>
+              <button className="btn-main danger-main" onClick={() => void confirmDelete()} disabled={saving}>
+                {saving ? 'Excluindo...' : 'Confirmar exclusão'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </>
   );
 }
@@ -1513,7 +1602,7 @@ export function App() {
 
   return (
     <div className="app-shell">
-      {!onboardingCompleted ? <Onboarding /> : tab === 'home' ? <Home /> : tab === 'simulacao' ? <Simulacao /> : tab === 'plantoes' ? <Plantoes /> : <Perfil />}
+      {!onboardingCompleted ? <Onboarding /> : tab === 'home' ? <Home /> : tab === 'metas' ? <Metas /> : tab === 'simulacao' ? <Simulacao /> : tab === 'plantoes' ? <Plantoes /> : <Perfil />}
     </div>
   );
 }
