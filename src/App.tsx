@@ -733,22 +733,24 @@ function Home() {
   );
 }
 
-function buildGoalProgress(goals: Goal[], availableAmount: number) {
+function buildGoalProgress(goals: Goal[], annualIncome: number, fixedAnnualCost: number) {
   const money = (v: number) => Math.round(Math.max(v, 0));
-  let remaining = money(availableAmount);
+  const income = money(annualIncome);
+  const fixedCost = money(fixedAnnualCost);
+  const buckets = goals.length + (fixedCost > 0 ? 1 : 0);
+  const perBucket = buckets > 0 ? income / buckets : 0;
+
   return goals.map((goal) => {
     const inicial = money(goal.valorJaTem ?? 0);
-    const requiredFromIncome = money(goal.valorAnual - inicial);
-    const coveredByIncome = Math.min(remaining, requiredFromIncome);
-    remaining = money(remaining - coveredByIncome);
-
-    const guardado = money(inicial + coveredByIncome);
-    const faltam = money(goal.valorAnual - guardado);
+    const target = money(goal.valorAnual);
+    const guardado = Math.min(target, money(inicial + perBucket));
+    const faltam = money(target - guardado);
     return { goal, guardado, faltam };
   });
 }
 
 function Metas() {
+  const profile = useAppStore((s) => s.profile);
   const shifts = useAppStore((s) => s.shifts);
   const goals = useAppStore((s) => s.goals);
   const plan = useAppStore((s) => s.plan);
@@ -766,18 +768,18 @@ function Metas() {
   const annualIncome = shifts
     .filter((s) => s.concluido && new Date(s.data).getFullYear() === nowYear)
     .reduce((sum, s) => sum + s.valor, 0);
-  const availableForGoals = Math.max(annualIncome, 0);
+  const fixedAnnualCost = Math.max(profile.custoFixoMensal * 12, 0);
 
   const goalsWithProgress = useMemo(() => {
     const shiftValue = Math.max(plan.valorLiquidoPlantao, 1);
-    const progressRows = buildGoalProgress(goals, availableForGoals);
+    const progressRows = buildGoalProgress(goals, annualIncome, fixedAnnualCost);
     return progressRows.map(({ goal, guardado, faltam }) => {
       const target = Math.max(goal.valorAnual, 0);
       const progress = target > 0 ? Math.min((guardado / target) * 100, 100) : 0;
       const missingShifts = Math.ceil(Math.max(faltam, 0) / shiftValue);
       return { goal, target, progress, missingShifts };
     });
-  }, [goals, availableForGoals, plan.valorLiquidoPlantao]);
+  }, [goals, annualIncome, fixedAnnualCost, plan.valorLiquidoPlantao]);
 
   const openEdit = (goal: Goal) => {
     setEditingGoal(goal);
