@@ -749,7 +749,6 @@ function buildGoalProgress(goals: Goal[], availableAmount: number) {
 }
 
 function Metas() {
-  const profile = useAppStore((s) => s.profile);
   const shifts = useAppStore((s) => s.shifts);
   const goals = useAppStore((s) => s.goals);
   const plan = useAppStore((s) => s.plan);
@@ -767,8 +766,7 @@ function Metas() {
   const annualIncome = shifts
     .filter((s) => s.concluido && new Date(s.data).getFullYear() === nowYear)
     .reduce((sum, s) => sum + s.valor, 0);
-  const fixedAnnual = profile.custoFixoMensal * 12;
-  const availableForGoals = Math.max(annualIncome - fixedAnnual, 0);
+  const availableForGoals = Math.max(annualIncome, 0);
 
   const goalsWithProgress = useMemo(() => {
     const shiftValue = Math.max(plan.valorLiquidoPlantao, 1);
