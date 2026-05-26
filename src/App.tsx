@@ -38,11 +38,12 @@ const toNum = (v: string) => Number(v.replace(/\D/g, '')) || 0;
 const yearEndDate = () => `${new Date().getFullYear()}-12-31`;
 
 const GOAL_ICONS: Record<string, string> = {
-  aposentadoria: '👴🏻',
-  reserva: '🆘',
+  investimento: '📈',
   carro: '🚗',
+  casa: '🏠',
   viagem: '✈️',
-  curso: '🎓'
+  estudo: '📚',
+  congresso: '🩺'
 };
 
 const getGoalIcon = (name: string) => {
@@ -748,6 +749,8 @@ function buildGoalProgress(goals: Goal[], availableAmount: number) {
 }
 
 function Metas() {
+  const profile = useAppStore((s) => s.profile);
+  const shifts = useAppStore((s) => s.shifts);
   const goals = useAppStore((s) => s.goals);
   const plan = useAppStore((s) => s.plan);
   const updateGoal = useAppStore((s) => s.updateGoal);
@@ -760,18 +763,23 @@ function Metas() {
   const [editSaved, setEditSaved] = useState('');
   const [editTargetDate, setEditTargetDate] = useState('');
   const [saving, setSaving] = useState(false);
+  const nowYear = new Date().getFullYear();
+  const annualIncome = shifts
+    .filter((s) => s.concluido && new Date(s.data).getFullYear() === nowYear)
+    .reduce((sum, s) => sum + s.valor, 0);
+  const fixedAnnual = profile.custoFixoMensal * 12;
+  const availableForGoals = Math.max(annualIncome - fixedAnnual, 0);
 
   const goalsWithProgress = useMemo(() => {
     const shiftValue = Math.max(plan.valorLiquidoPlantao, 1);
-    return goals.map((goal) => {
-      const saved = Math.max(goal.valorJaTem ?? 0, 0);
+    const progressRows = buildGoalProgress(goals, availableForGoals);
+    return progressRows.map(({ goal, guardado, faltam }) => {
       const target = Math.max(goal.valorAnual, 0);
-      const missing = Math.max(target - saved, 0);
-      const progress = target > 0 ? Math.min((saved / target) * 100, 100) : 0;
-      const missingShifts = Math.ceil(missing / shiftValue);
-      return { goal, saved, target, missing, progress, missingShifts };
+      const progress = target > 0 ? Math.min((guardado / target) * 100, 100) : 0;
+      const missingShifts = Math.ceil(Math.max(faltam, 0) / shiftValue);
+      return { goal, target, progress, missingShifts };
     });
-  }, [goals, plan.valorLiquidoPlantao]);
+  }, [goals, availableForGoals, plan.valorLiquidoPlantao]);
 
   const openEdit = (goal: Goal) => {
     setEditingGoal(goal);
@@ -828,7 +836,7 @@ function Metas() {
 
         <div className="objetivos-list section">
           {goalsWithProgress.length === 0 && <div className="goal-empty">Seus objetivos vão aparecer aqui após o onboarding.</div>}
-          {goalsWithProgress.map(({ goal, saved, target, missing, progress, missingShifts }) => (
+          {goalsWithProgress.map(({ goal, target, progress, missingShifts }) => (
             <article key={goal.id} className="goal-progress-item surface-card">
               <div className="goal-progress-head">
                 <h3>{getGoalIcon(goal.nome)} {goal.nome}</h3>
@@ -841,11 +849,7 @@ function Metas() {
                 <div className="goal-progress-percent">{Math.round(progress)}%</div>
               </div>
               <div className="goal-values-inline">
-                <span>Guardado: <strong>{formatBRL(saved)}</strong></span>
-                <span>Falta: <strong>{formatBRL(missing)}</strong></span>
-              </div>
-              <div className="goal-shifts-note">
-                Faltam <strong>{missingShifts} plantões</strong> para atingir esse objetivo.
+                <span>Falta: <strong>{missingShifts} plantões</strong></span>
               </div>
               <div className="goal-actions-row">
                 <button className="row-link" onClick={() => openEdit(goal)}>Editar</button>
