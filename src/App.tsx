@@ -659,6 +659,24 @@ function Home() {
           </div>
         </div>
 
+        <div className="home-v2-hero surface-card">
+          <div className="home-v2-hero-value">{Math.round(progress)}%</div>
+          <div className="home-v2-hero-sub">
+            {progress >= 100 ? 'Meta concluída no período selecionado.' : `Faltam ${remaining} plantões para concluir a meta.`}
+          </div>
+        </div>
+
+        <div className="home-v2-mini-grid">
+          <div className="home-v2-mini-card">
+            <div className="kpi-label">Meta ({periodLabel})</div>
+            <div className="kpi-value">{target}</div>
+          </div>
+          <div className="home-v2-mini-card">
+            <div className="kpi-label">Realizados</div>
+            <div className="kpi-value">{completed}</div>
+          </div>
+        </div>
+
         <div className="home-message surface-card">
           {progress >= 100 ? (
             <>
@@ -1123,10 +1141,10 @@ function Plantoes() {
             <div className="chart-bars" style={{ gridTemplateColumns: `repeat(${chartBars.length}, minmax(0, 1fr))` }}>
               {chartBars.map((bar) => (
                 <div key={bar.label} className="chart-bar-col">
-                  <div className="chart-bar-value">{bar.count}</div>
                   <div className="chart-bar-track">
                     <div className="chart-bar-fill" style={{ height: `${(bar.count / maxCount) * 100}%` }} />
                   </div>
+                  <div className="chart-bar-value">{bar.count}</div>
                   <div className="chart-bar-label">{bar.label}</div>
                 </div>
               ))}
