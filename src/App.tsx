@@ -706,28 +706,31 @@ function Home() {
         </div>
 
         {open && (
-          <div className="modal-overlay" onClick={() => setOpen(false)}>
-            <div className="modal" onClick={(e) => e.stopPropagation()}>
+          <div className="modal-overlay shift-overlay" onClick={() => setOpen(false)}>
+            <div className="modal shift-modal" onClick={(e) => e.stopPropagation()}>
+              <div className="modal-handle" />
               <h3 className="modal-title">Registrar plantão</h3>
               <div className="stack">
+                <div className="field-label">DATA</div>
                 <div className="date-select-row">
-                  <select className="select" value={day} onChange={(e) => updateDatePart(year, month, Number(e.target.value))}>
+                  <select className="select modal-select" value={day} onChange={(e) => updateDatePart(year, month, Number(e.target.value))}>
                     {days.map((d) => (
                       <option key={d} value={d}>{String(d).padStart(2, '0')}</option>
                     ))}
                   </select>
-                  <select className="select" value={month} onChange={(e) => updateDatePart(year, Number(e.target.value), day)}>
+                  <select className="select modal-select" value={month} onChange={(e) => updateDatePart(year, Number(e.target.value), day)}>
                     {Array.from({ length: 12 }, (_, i) => i + 1).map((m) => (
                       <option key={m} value={m}>{String(m).padStart(2, '0')}</option>
                     ))}
                   </select>
-                  <select className="select" value={year} onChange={(e) => updateDatePart(Number(e.target.value), month, day)}>
+                  <select className="select modal-select" value={year} onChange={(e) => updateDatePart(Number(e.target.value), month, day)}>
                     {years.map((y) => (
                       <option key={y} value={y}>{y}</option>
                     ))}
                   </select>
                 </div>
-                <select className="select" value={type} onChange={(e) => setType(e.target.value as ShiftType)}>
+                <div className="field-label">TIPO</div>
+                <select className="select modal-select modal-select-wide" value={type} onChange={(e) => setType(e.target.value as ShiftType)}>
                   <option value="semana">normal</option>
                   <option value="final_de_semana">final de semana</option>
                   <option value="noturno">noturno</option>
