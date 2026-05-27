@@ -648,8 +648,8 @@ textarea {
 }
 
 .shift-overlay {
-  background: rgba(8, 8, 8, 0.2);
-  backdrop-filter: blur(10px) saturate(108%);
+  background: rgba(12, 12, 12, 0.14);
+  backdrop-filter: blur(14px) saturate(106%);
 }
 
 .modal {
@@ -670,81 +670,92 @@ textarea {
 .shift-modal {
   width: min(430px, 100vw);
   background: #f8f8f6;
-  border-radius: 34px 34px 0 0;
-  border: 1px solid #efefeb;
-  padding: 12px 24px calc(24px + env(safe-area-inset-bottom));
-  box-shadow: 0 2px 14px rgba(0, 0, 0, 0.035);
+  border-radius: 36px 36px 0 0;
+  border: 1px solid #f1f1ee;
+  padding: 14px 26px calc(26px + env(safe-area-inset-bottom));
+  box-shadow: 0 1px 8px rgba(0, 0, 0, 0.02);
 }
 
 .shift-modal .modal-handle {
-  width: 92px;
-  height: 6px;
+  width: 82px;
+  height: 5px;
   border-radius: 999px;
-  margin: 4px auto 16px;
-  background: #d7d7d3;
+  margin: 6px auto 20px;
+  background: #dbdbd7;
 }
 
 .shift-modal .modal-title {
-  margin: 0 0 16px;
-  font-size: clamp(28px, 3.2vw, 48px);
-  line-height: 1.02;
-  letter-spacing: -0.038em;
-  font-weight: 700;
+  margin: 0 0 20px;
+  font-size: clamp(24px, 2.8vw, 34px);
+  line-height: 1.04;
+  letter-spacing: -0.03em;
+  font-weight: 620;
   color: #121212;
 }
 
 .shift-modal .stack {
-  gap: 14px;
+  gap: 18px;
 }
 
 .shift-modal .field-label {
   margin: 0;
-  letter-spacing: 0.13em;
-  font-size: 11px;
-  color: #9a9a96;
-  font-weight: 500;
+  letter-spacing: 0.14em;
+  font-size: 10px;
+  color: #a7a7a3;
+  font-weight: 460;
 }
 
 .shift-modal .date-select-row {
-  gap: 10px;
+  gap: 12px;
 }
 
 .shift-modal .modal-select {
-  border-radius: 18px;
-  background: #f1f1ee;
-  border: 1px solid #ededea;
-  min-height: 58px;
-  padding: 10px 12px;
-  font-size: 22px;
+  border-radius: 20px;
+  background: #f2f2ef;
+  border: 1px solid #f0f0ec;
+  min-height: 60px;
+  padding: 12px 14px;
+  font-size: 21px;
   line-height: 1;
   letter-spacing: -0.03em;
-  font-weight: 450;
-  color: #141414;
+  font-weight: 430;
+  color: #1a1a1a;
   box-shadow: none;
+  -webkit-appearance: none;
+  appearance: none;
+  background-image:
+    linear-gradient(45deg, transparent 50%, #7e7e7a 50%),
+    linear-gradient(135deg, #7e7e7a 50%, transparent 50%);
+  background-position:
+    calc(100% - 20px) calc(50% - 3px),
+    calc(100% - 14px) calc(50% - 3px);
+  background-size: 6px 6px, 6px 6px;
+  background-repeat: no-repeat;
+  padding-right: 34px;
 }
 
 .shift-modal .modal-select-wide {
-  min-height: 60px;
-  font-size: 18px;
+  min-height: 62px;
+  font-size: 17px;
   font-weight: 450;
 }
 
 .shift-modal .btn-main {
-  margin-top: 6px;
-  min-height: 60px;
-  border-radius: 20px;
-  font-size: 18px;
-  font-weight: 700;
+  margin-top: 10px;
+  min-height: 58px;
+  border-radius: 22px;
+  font-size: 17px;
+  font-weight: 640;
   letter-spacing: -0.01em;
   background: #0f0f0f;
-  box-shadow: none;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
 }
 
 @media (max-width: 420px) {
   .shift-modal {
     width: 100vw;
-    border-radius: 28px 28px 0 0;
-    padding: 12px 22px calc(20px + env(safe-area-inset-bottom));
+    border-radius: 30px 30px 0 0;
+    padding: 12px 22px calc(22px + env(safe-area-inset-bottom));
   }
 
   .shift-modal .modal-handle {
@@ -754,19 +765,19 @@ textarea {
   }
 
   .shift-modal .modal-title {
-    margin-bottom: 20px;
-    font-size: 56px;
-    line-height: 1;
-    letter-spacing: -0.042em;
+    margin-bottom: 18px;
+    font-size: 46px;
+    line-height: 0.98;
+    letter-spacing: -0.036em;
   }
 
   .shift-modal .stack {
-    gap: 16px;
+    gap: 18px;
   }
 
   .shift-modal .field-label {
     font-size: 10px;
-    letter-spacing: 0.14em;
+    letter-spacing: 0.15em;
   }
 
   .shift-modal .date-select-row {
@@ -774,21 +785,21 @@ textarea {
   }
 
   .shift-modal .modal-select {
-    min-height: 58px;
-    border-radius: 16px;
-    padding: 10px 12px;
-    font-size: 22px;
+    min-height: 56px;
+    border-radius: 18px;
+    padding: 11px 12px;
+    font-size: 20px;
   }
 
   .shift-modal .modal-select-wide {
-    min-height: 62px;
-    font-size: 18px;
+    min-height: 60px;
+    font-size: 17px;
   }
 
   .shift-modal .btn-main {
-    min-height: 62px;
-    border-radius: 18px;
-    font-size: 18px;
+    min-height: 58px;
+    border-radius: 20px;
+    font-size: 17px;
   }
 }
 
