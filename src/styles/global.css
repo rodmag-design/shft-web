@@ -1258,58 +1258,58 @@ textarea {
 
 /* Home refinement (tela por tela) */
 .ui-v2 .home-screen {
-  background: #f6f6f4;
-  padding: 40px 30px 126px;
+  background: #f2f2f0;
+  padding: 44px 32px 132px;
 }
 
 .ui-v2 .home-top {
-  margin-top: 10px;
+  margin-top: 6px;
   align-items: flex-start;
 }
 
 .ui-v2 .home-greeting {
-  font-size: clamp(27px, 5vw, 38px);
-  line-height: 1.08;
-  letter-spacing: -0.035em;
-  color: #101010;
-  font-weight: 700;
+  font-size: clamp(26px, 4.6vw, 36px);
+  line-height: 1.06;
+  letter-spacing: -0.042em;
+  color: #121212;
+  font-weight: 650;
   white-space: nowrap;
 }
 
 .ui-v2 .home-subtitle {
-  margin-top: 4px;
-  font-size: clamp(15px, 3.2vw, 18px);
-  line-height: 1.1;
-  color: #9a9a9a;
-  letter-spacing: -0.025em;
-  font-weight: 300;
+  margin-top: 6px;
+  font-size: clamp(14px, 2.9vw, 17px);
+  line-height: 1.12;
+  color: #9d9d9a;
+  letter-spacing: -0.02em;
+  font-weight: 320;
 }
 
 .ui-v2 .home-screen .home-menu {
-  width: 62px;
-  height: 62px;
+  width: 58px;
+  height: 58px;
   border-radius: 999px;
   border: 0;
   background: #101010;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.06);
-  gap: 5px;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
+  gap: 4px;
 }
 
 .ui-v2 .home-screen .home-menu span {
-  width: 18px;
+  width: 16px;
   height: 2px;
   border-radius: 999px;
   background: #fff;
 }
 
 .ui-v2 .home-controls {
-  margin-top: 30px;
-  padding: 18px;
-  border-radius: 30px;
-  background: #f7f7f4;
-  border: 1px solid #efefeb;
+  margin-top: 38px;
+  padding: 16px 16px 14px;
+  border-radius: 29px;
+  background: #f7f7f5;
+  border: 1px solid #efefec;
   box-shadow: none;
-  gap: 12px;
+  gap: 10px;
 }
 
 .ui-v2 .home-controls-head {
@@ -1318,38 +1318,38 @@ textarea {
 
 .ui-v2 .home-view-select-wrap {
   border-radius: 999px;
-  border: 1px solid #eaeae6;
-  background: #f1f1ee;
-  padding: 6px 12px;
+  border: 1px solid #ebebe7;
+  background: #f2f2ef;
+  padding: 5px 11px;
   gap: 8px;
 }
 
 .ui-v2 .home-view-select {
-  font-size: 14px;
-  font-weight: 700;
+  font-size: 13px;
+  font-weight: 620;
   color: #171717;
 }
 
 .ui-v2 .home-view-caret {
-  font-size: 15px;
+  font-size: 14px;
   transform: translateY(-1px);
-  color: #303030;
+  color: #3a3a3a;
 }
 
 .ui-v2 .home-chip {
   border-radius: 999px;
-  border: 1px solid #eaeae6;
-  background: #f1f1ee;
-  padding: 7px 12px;
-  font-size: 13px;
-  color: #474747;
+  border: 1px solid #ebebe7;
+  background: #f2f2ef;
+  padding: 6px 11px;
+  font-size: 12px;
+  color: #515151;
   line-height: 1;
 }
 
 .ui-v2 .home-inline-track {
-  height: 14px;
+  height: 12px;
   border-radius: 999px;
-  background: #dfdfdb;
+  background: #e1e1dd;
 }
 
 .ui-v2 .home-inline-fill {
@@ -1358,84 +1358,85 @@ textarea {
 }
 
 .ui-v2 .home-inline-label {
-  margin-top: 3px;
-  font-size: 11px;
-  font-weight: 500;
-  color: #8b8b8b;
+  margin-top: 5px;
+  font-size: 10px;
+  font-weight: 420;
+  color: #92928f;
 }
 
 .ui-v2 .home-v2-hero {
-  margin-top: 14px;
-  padding: 22px 20px;
-  border-radius: 30px;
-  background: #f7f7f4;
-  border: 1px solid #efefeb;
+  margin-top: 18px;
+  padding: 26px 22px 22px;
+  border-radius: 31px;
+  background: #f8f8f6;
+  border: 1px solid #f0f0ed;
   box-shadow: none;
-  gap: 10px;
+  gap: 14px;
 }
 
 .ui-v2 .home-v2-hero-value {
-  font-size: clamp(56px, 14vw, 80px);
-  line-height: 0.9;
-  letter-spacing: -0.04em;
-  color: #101010;
-  font-weight: 700;
+  font-size: clamp(74px, 19vw, 126px);
+  line-height: 0.84;
+  letter-spacing: -0.055em;
+  color: #111111;
+  font-weight: 640;
   white-space: nowrap;
   overflow: hidden;
 }
 
 .ui-v2 .home-v2-hero-sub {
-  font-size: 14px;
-  line-height: 1.2;
-  color: #868686;
-  font-weight: 300;
+  font-size: 12px;
+  line-height: 1.15;
+  color: #8f8f8d;
+  font-weight: 360;
+  letter-spacing: -0.01em;
 }
 
 .ui-v2 .home-v2-mini-grid {
-  margin-top: 14px;
-  gap: 12px;
+  margin-top: 22px;
+  gap: 14px;
 }
 
 .ui-v2 .home-v2-mini-card {
-  border-radius: 28px;
-  border: 1px solid #efefeb;
-  background: #f7f7f4;
-  padding: 16px 14px;
+  border-radius: 27px;
+  border: 1px solid #f0f0ed;
+  background: #f8f8f6;
+  padding: 14px 14px;
   box-shadow: none;
 }
 
 .ui-v2 .home-v2-mini-card .kpi-label {
-  color: #9a9a9a;
-  letter-spacing: 0.1em;
-  font-size: 11px;
-  font-weight: 500;
+  color: #9d9d9a;
+  letter-spacing: 0.12em;
+  font-size: 10px;
+  font-weight: 420;
 }
 
 .ui-v2 .home-v2-mini-card .kpi-value {
-  margin-top: 8px;
-  font-size: 42px;
+  margin-top: 7px;
+  font-size: 34px;
   letter-spacing: -0.05em;
-  line-height: 0.92;
+  line-height: 0.9;
   color: #101010;
-  font-weight: 600;
+  font-weight: 560;
 }
 
 .ui-v2 .home-screen .fab {
-  right: 32px;
-  bottom: 78px;
-  width: 64px;
-  height: 64px;
+  right: 34px;
+  bottom: 84px;
+  width: 52px;
+  height: 52px;
   border-radius: 999px;
   background: #101010;
   border: 0;
   color: #fff;
-  font-size: 34px;
-  box-shadow: 0 1px 3px rgba(16, 16, 16, 0.08);
+  font-size: 28px;
+  box-shadow: 0 1px 2px rgba(16, 16, 16, 0.06);
 }
 
 .ui-v2 .home-screen .fab-plus {
-  transform: translateY(-2px);
-  font-weight: 300;
+  transform: translateY(-1px);
+  font-weight: 260;
 }
 
 .menu-panel.open {
@@ -1946,49 +1947,49 @@ textarea {
 
 @media (max-width: 420px) {
   .ui-v2 .home-screen {
-    padding: 40px 26px 118px;
+    padding: 38px 26px 122px;
   }
 
   .ui-v2 .home-greeting {
-    font-size: clamp(26px, 10vw, 40px);
-    line-height: 1.02;
+    font-size: clamp(25px, 9vw, 34px);
+    line-height: 1.04;
   }
 
   .ui-v2 .home-subtitle {
     margin-top: 4px;
-    font-size: clamp(15px, 6vw, 22px);
+    font-size: clamp(15px, 5.5vw, 19px);
     line-height: 1.04;
   }
 
   .ui-v2 .home-screen .home-menu {
-    width: 60px;
-    height: 60px;
+    width: 56px;
+    height: 56px;
   }
 
   .ui-v2 .home-controls {
     margin-top: 28px;
-    padding: 16px;
-    border-radius: 30px;
+    padding: 15px;
+    border-radius: 28px;
   }
 
   .ui-v2 .home-v2-hero {
-    padding: 18px 16px;
+    padding: 20px 16px 17px;
   }
 
   .ui-v2 .home-v2-hero-value {
-    font-size: clamp(52px, 20vw, 78px);
+    font-size: clamp(64px, 24vw, 92px);
   }
 
   .ui-v2 .home-v2-mini-card .kpi-value {
-    font-size: 38px;
+    font-size: 33px;
   }
 
   .ui-v2 .home-screen .fab {
     right: 24px;
-    bottom: 66px;
-    width: 64px;
-    height: 64px;
-    font-size: 34px;
+    bottom: 72px;
+    width: 52px;
+    height: 52px;
+    font-size: 28px;
   }
 
   .screen {
