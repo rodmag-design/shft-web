@@ -668,7 +668,7 @@ textarea {
 }
 
 .shift-modal {
-  width: min(560px, 100vw);
+  width: min(430px, 100vw);
   background: #f8f8f6;
   border-radius: 34px 34px 0 0;
   border: 1px solid #efefeb;
