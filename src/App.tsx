@@ -36,6 +36,12 @@ type ObjectiveKey = 'investimentos' | 'viagem' | 'estudos' | 'congresso' | 'carr
 
 const toNum = (v: string) => Number(v.replace(/\D/g, '')) || 0;
 const yearEndDate = () => `${new Date().getFullYear()}-12-31`;
+const getFirstName = (fullName?: string | null) => {
+  const value = (fullName ?? '').trim();
+  if (!value) return 'Usuário';
+  const first = value.split(/\s+/)[0] ?? value;
+  return first.charAt(0).toUpperCase() + first.slice(1).toLowerCase();
+};
 
 const GOAL_ICONS: Record<string, string> = {
   investimento: '📈',
@@ -647,7 +653,7 @@ function Home() {
       <div className="screen home-screen unified-screen">
         <div className="home-top">
           <div>
-            <h1 className="home-greeting">Olá, <strong>{profile.nome}</strong></h1>
+            <h1 className="home-greeting">Olá, <strong>{getFirstName(profile.nome)}</strong></h1>
             <p className="home-subtitle">Como está sua meta.</p>
           </div>
           <button className="home-menu" type="button" aria-label="Abrir menu" onClick={() => setMenuOpen(true)}>
