@@ -668,74 +668,74 @@ textarea {
 }
 
 .shift-modal {
-  width: min(880px, 100vw);
+  width: min(560px, 100vw);
   background: #f8f8f6;
   border-radius: 34px 34px 0 0;
   border: 1px solid #efefeb;
-  padding: 14px 28px calc(28px + env(safe-area-inset-bottom));
-  box-shadow: 0 2px 18px rgba(0, 0, 0, 0.04);
+  padding: 12px 24px calc(24px + env(safe-area-inset-bottom));
+  box-shadow: 0 2px 14px rgba(0, 0, 0, 0.035);
 }
 
 .shift-modal .modal-handle {
-  width: 116px;
-  height: 7px;
+  width: 92px;
+  height: 6px;
   border-radius: 999px;
-  margin: 4px auto 20px;
+  margin: 4px auto 16px;
   background: #d7d7d3;
 }
 
 .shift-modal .modal-title {
-  margin: 0 0 22px;
-  font-size: clamp(34px, 5vw, 54px);
-  line-height: 1.03;
+  margin: 0 0 16px;
+  font-size: clamp(28px, 3.2vw, 48px);
+  line-height: 1.02;
   letter-spacing: -0.038em;
   font-weight: 700;
   color: #121212;
 }
 
 .shift-modal .stack {
-  gap: 20px;
+  gap: 14px;
 }
 
 .shift-modal .field-label {
   margin: 0;
   letter-spacing: 0.13em;
-  font-size: 13px;
+  font-size: 11px;
   color: #9a9a96;
   font-weight: 500;
 }
 
 .shift-modal .date-select-row {
-  gap: 14px;
+  gap: 10px;
 }
 
 .shift-modal .modal-select {
-  border-radius: 24px;
+  border-radius: 18px;
   background: #f1f1ee;
   border: 1px solid #ededea;
-  min-height: 82px;
-  padding: 20px 18px;
-  font-size: 42px;
+  min-height: 58px;
+  padding: 10px 12px;
+  font-size: 22px;
   line-height: 1;
   letter-spacing: -0.03em;
-  font-weight: 500;
+  font-weight: 450;
   color: #141414;
   box-shadow: none;
 }
 
 .shift-modal .modal-select-wide {
-  min-height: 74px;
-  font-size: 44px;
-  font-weight: 500;
+  min-height: 60px;
+  font-size: 18px;
+  font-weight: 450;
 }
 
 .shift-modal .btn-main {
-  margin-top: 8px;
-  min-height: 74px;
-  border-radius: 24px;
-  font-size: 42px;
+  margin-top: 6px;
+  min-height: 60px;
+  border-radius: 20px;
+  font-size: 18px;
   font-weight: 700;
-  letter-spacing: -0.02em;
+  letter-spacing: -0.01em;
   background: #0f0f0f;
   box-shadow: none;
 }
