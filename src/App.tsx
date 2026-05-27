@@ -58,17 +58,6 @@ const getGoalIcon = (name: string) => {
   return match ? match[1] : '🎯';
 };
 
-const getGoalIconKey = (name: string) => {
-  const normalized = name.toLowerCase();
-  if (normalized.includes('casa')) return 'casa';
-  if (normalized.includes('carro')) return 'carro';
-  if (normalized.includes('congresso')) return 'congresso';
-  if (normalized.includes('estudo')) return 'estudos';
-  if (normalized.includes('viagem')) return 'viagem';
-  if (normalized.includes('invest')) return 'investimentos';
-  return 'meta';
-};
-
 const splitGoalTitle = (name: string) => {
   const match = name.match(/^(.+?)\s*(\(.+\))$/);
   if (!match) return { main: name, secondary: '' };
@@ -881,13 +870,11 @@ function Metas() {
         <div className="objetivos-list section">
           {goalsWithProgress.length === 0 && <div className="goal-empty">Seus objetivos vão aparecer aqui após o onboarding.</div>}
           {goalsWithProgress.map(({ goal, target, progress, missingShifts }) => {
-            const iconKey = getGoalIconKey(goal.nome);
             const title = splitGoalTitle(goal.nome);
             return (
             <article key={goal.id} className="goal-progress-item surface-card">
               <div className="goal-progress-head">
                 <h3>
-                  <span className={`goal-icon goal-icon-${iconKey}`} aria-hidden="true" />
                   <span className="goal-title-main">{title.main}</span>
                   {title.secondary && <span className="goal-title-secondary">{title.secondary}</span>}
                 </h3>
