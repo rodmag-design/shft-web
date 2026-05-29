@@ -1,4 +1,6 @@
 export type ShiftTypeDb = 'semana' | 'final_de_semana' | 'noturno' | 'extra';
+export type ShiftStatusDb = 'planned' | 'completed' | 'paid' | 'canceled';
+export type ShiftModalityDb = 'plantao' | 'meio_plantao' | 'horas';
 export type GoalCategoryDb = 'carro' | 'consultorio' | 'curso' | 'mudanca' | 'equipamentos' | 'outro';
 
 export interface ProfileRow {
@@ -44,11 +46,31 @@ export interface ShiftRow {
   user_id: string;
   shift_date: string;
   shift_type: ShiftTypeDb;
+  shift_status: ShiftStatusDb;
+  modality: ShiftModalityDb;
+  hours: number | null;
+  location_id: string | null;
+  payment_due_date: string | null;
+  paid_at: string | null;
   gross_value: number;
   net_value: number;
   is_completed: boolean;
   source: 'manual' | 'onboarding' | 'import';
   notes: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface LocationRow {
+  id: string;
+  user_id: string;
+  name: string;
+  color: string;
+  default_shift_value: number;
+  night_shift_extra: number;
+  weekend_shift_extra: number;
+  payment_term_days: number;
+  is_active: boolean;
   created_at: string;
   updated_at: string;
 }

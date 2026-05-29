@@ -182,7 +182,13 @@ function Onboarding() {
           data: data.toISOString(),
           tipo,
           valor: Math.round(profile.valorPlantao + acrescimo),
-          concluido: true
+          concluido: true,
+          status: 'completed',
+          modalidade: 'plantao',
+          horas: null,
+          localId: null,
+          dataPrevistaPagamento: null,
+          dataPagamento: null
         });
       }
     };
@@ -1069,6 +1075,7 @@ function Plantoes() {
   const [selectedYearMonthly, setSelectedYearMonthly] = useState(now.getFullYear());
   const [selectedMonthMonthly, setSelectedMonthMonthly] = useState(now.getMonth());
   const [typeFilter, setTypeFilter] = useState<'todos' | ShiftType>('todos');
+  const [statusFilter, setStatusFilter] = useState<'todos' | 'planned' | 'completed' | 'paid' | 'canceled'>('todos');
   const [editing, setEditing] = useState<Shift | null>(null);
   const [editDate, setEditDate] = useState('');
   const [editType, setEditType] = useState<ShiftType>('semana');
@@ -1127,10 +1134,20 @@ function Plantoes() {
 
   const filteredTable = [...monthlyShifts]
     .filter((s) => (typeFilter === 'todos' ? true : s.tipo === typeFilter))
+    .filter((s) => (statusFilter === 'todos' ? true : s.status === statusFilter))
     .sort((a, b) => new Date(b.data).getTime() - new Date(a.data).getTime());
 
   const totalNoFiltro = filteredTable.length;
   const totalValorFiltro = filteredTable.reduce((sum, s) => sum + s.valor, 0);
+  const totalRecebidoFiltro = filteredTable.filter((s) => s.status === 'paid').reduce((sum, s) => sum + s.valor, 0);
+  const totalAReceberFiltro = filteredTable
+    .filter((s) => s.status === 'completed')
+    .reduce((sum, s) => sum + s.valor, 0);
+  const overdueCount = filteredTable.filter((s) => {
+    if (s.status === 'paid' || !s.dataPrevistaPagamento) return false;
+    const due = new Date(`${s.dataPrevistaPagamento}T23:59:59`);
+    return due.getTime() < Date.now();
+  }).length;
 
   const openEdit = (shift: Shift) => {
     setEditing(shift);
@@ -1147,6 +1164,14 @@ function Plantoes() {
       valor: toNum(editValue)
     });
     setEditing(null);
+  };
+
+  const markAsPaid = (shift: Shift) => {
+    updateShift(shift.id, {
+      status: 'paid',
+      concluido: true,
+      dataPagamento: new Date().toISOString().slice(0, 10)
+    });
   };
 
   const applySuggestedValue = () => {
@@ -1215,6 +1240,9 @@ function Plantoes() {
           <div className="plantoes-summary">
             <div className="kpi"><div className="kpi-label">Plantões</div><div className="kpi-value">{totalNoFiltro}</div></div>
             <div className="kpi"><div className="kpi-label">Receita</div><div className="kpi-value">{formatBRL(totalValorFiltro)}</div></div>
+            <div className="kpi"><div className="kpi-label">Recebido</div><div className="kpi-value">{formatBRL(totalRecebidoFiltro)}</div></div>
+            <div className="kpi"><div className="kpi-label">A receber</div><div className="kpi-value">{formatBRL(totalAReceberFiltro)}</div></div>
+            <div className="kpi"><div className="kpi-label">Atrasados</div><div className="kpi-value">{overdueCount}</div></div>
           </div>
         </div>
 
@@ -1249,12 +1277,20 @@ function Plantoes() {
               <option value="noturno">Noturno</option>
               <option value="extra">Extra</option>
             </select>
+            <select className="select" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value as 'todos' | 'planned' | 'completed' | 'paid' | 'canceled')}>
+              <option value="todos">Todos os status</option>
+              <option value="planned">Planejado</option>
+              <option value="completed">Realizado</option>
+              <option value="paid">Pago</option>
+              <option value="canceled">Cancelado</option>
+            </select>
           </div>
 
           <div className="shifts-table">
             <div className="shifts-row shifts-head">
               <div>Data</div>
               <div>Tipo</div>
+              <div>Status</div>
               <div>Valor</div>
               <div>Ações</div>
             </div>
@@ -1263,8 +1299,20 @@ function Plantoes() {
               <div key={shift.id} className="shifts-row">
                 <div>{new Date(shift.data).toLocaleDateString('pt-BR')}</div>
                 <div>{shift.tipo === 'semana' ? 'Normal' : shift.tipo === 'final_de_semana' ? 'Final de semana' : shift.tipo === 'noturno' ? 'Noturno' : 'Extra'}</div>
+                <div>
+                  {shift.status === 'paid'
+                    ? 'Pago'
+                    : shift.status === 'planned'
+                      ? 'Planejado'
+                      : shift.status === 'canceled'
+                        ? 'Cancelado'
+                        : 'Realizado'}
+                </div>
                 <div>{formatBRL(shift.valor)}</div>
                 <div className="row-actions">
+                  {shift.status !== 'paid' && (
+                    <button className="row-link" onClick={() => markAsPaid(shift)}>Marcar pago</button>
+                  )}
                   <button className="row-link" onClick={() => openEdit(shift)}>Editar</button>
                   <button className="row-link danger" onClick={() => removeShift(shift.id)}>Excluir</button>
                 </div>

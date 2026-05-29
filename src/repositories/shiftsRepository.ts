@@ -5,7 +5,24 @@ export interface ListShiftFilters {
   from?: string;
   to?: string;
   type?: ShiftRow['shift_type'];
+  status?: ShiftRow['shift_status'];
   includeIncomplete?: boolean;
+}
+
+export interface CreateShiftInput {
+  shift_date: string;
+  shift_type: ShiftRow['shift_type'];
+  gross_value: number;
+  net_value: number;
+  is_completed: boolean;
+  source: ShiftRow['source'];
+  notes?: string | null;
+  shift_status?: ShiftRow['shift_status'];
+  modality?: ShiftRow['modality'];
+  hours?: number | null;
+  location_id?: string | null;
+  payment_due_date?: string | null;
+  paid_at?: string | null;
 }
 
 export const shiftsRepository = {
@@ -24,6 +41,7 @@ export const shiftsRepository = {
     if (filters.from) query = query.gte('shift_date', filters.from);
     if (filters.to) query = query.lte('shift_date', filters.to);
     if (filters.type) query = query.eq('shift_type', filters.type);
+    if (filters.status) query = query.eq('shift_status', filters.status);
     if (!filters.includeIncomplete) query = query.eq('is_completed', true);
 
     const { data, error } = await query;
@@ -31,7 +49,7 @@ export const shiftsRepository = {
     return (data ?? []) as ShiftRow[];
   },
 
-  async createShift(input: Omit<ShiftRow, 'id' | 'user_id' | 'created_at' | 'updated_at'>) {
+  async createShift(input: CreateShiftInput) {
     const client = getSupabaseClient();
     const { data: auth } = await client.auth.getUser();
     const userId = auth.user?.id;
@@ -39,7 +57,17 @@ export const shiftsRepository = {
 
     const { data, error } = await client
       .from('shifts')
-      .insert({ user_id: userId, ...input })
+      .insert({
+        user_id: userId,
+        shift_status: input.shift_status ?? 'completed',
+        modality: input.modality ?? 'plantao',
+        hours: input.hours ?? null,
+        location_id: input.location_id ?? null,
+        payment_due_date: input.payment_due_date ?? null,
+        paid_at: input.paid_at ?? null,
+        notes: input.notes ?? null,
+        ...input
+      })
       .select('*')
       .single();
 

@@ -1,5 +1,7 @@
 export type GoalCategory = 'carro' | 'consultorio' | 'curso' | 'mudanca' | 'equipamentos' | 'outro';
 export type ShiftType = 'semana' | 'final_de_semana' | 'noturno' | 'extra';
+export type ShiftStatus = 'planned' | 'completed' | 'paid' | 'canceled';
+export type ShiftModality = 'plantao' | 'meio_plantao' | 'horas';
 
 export interface UserProfile {
   nome: string;
@@ -27,6 +29,12 @@ export interface Shift {
   valor: number;
   tipo: ShiftType;
   concluido: boolean;
+  status: ShiftStatus;
+  modalidade: ShiftModality;
+  horas?: number | null;
+  localId?: string | null;
+  dataPrevistaPagamento?: string | null;
+  dataPagamento?: string | null;
 }
 
 export interface FinancialPlan {

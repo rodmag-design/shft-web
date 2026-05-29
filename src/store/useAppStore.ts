@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import { financialSettingsRepository, goalsRepository, profileRepository, shiftsRepository, simulationsRepository } from '../repositories';
 import type { GoalCategoryDb, GoalRow, ShiftRow } from '../types/database';
-import type { FinancialPlan, Goal, Shift, ShiftType, SimulationScenario, UserProfile } from '../types/domain';
+import type { FinancialPlan, Goal, Shift, ShiftModality, ShiftStatus, ShiftType, SimulationScenario, UserProfile } from '../types/domain';
 import { buildPlan, countCompletedShiftsInMonth, plantoesRestantesMes, progressoMensalPercentual, runSimulation } from '../utils/calculations';
 
 const HOURS_PER_PLANTAO = 12;
@@ -79,6 +79,10 @@ const mapGoalCategory = (value: string): Goal['categoria'] => {
 
 const mapShiftType = (value: string): ShiftType =>
   value === 'noturno' || value === 'final_de_semana' || value === 'extra' ? value : 'semana';
+const mapShiftStatus = (value: string): ShiftStatus =>
+  value === 'planned' || value === 'paid' || value === 'canceled' ? value : 'completed';
+const mapShiftModality = (value: string): ShiftModality =>
+  value === 'meio_plantao' || value === 'horas' ? value : 'plantao';
 
 const toDomainProfile = (fullName: string | null, settings: Awaited<ReturnType<typeof financialSettingsRepository.getCurrentUserSettings>>): UserProfile => ({
   nome: fullName?.trim() || 'Usuário',
@@ -105,11 +109,21 @@ const toDomainShift = (shift: ShiftRow): Shift => ({
   data: new Date(`${shift.shift_date}T12:00:00`).toISOString(),
   valor: Number(shift.gross_value),
   tipo: mapShiftType(shift.shift_type),
-  concluido: shift.is_completed
+  concluido: shift.is_completed,
+  status: mapShiftStatus(shift.shift_status),
+  modalidade: mapShiftModality(shift.modality),
+  horas: shift.hours,
+  localId: shift.location_id,
+  dataPrevistaPagamento: shift.payment_due_date,
+  dataPagamento: shift.paid_at
 });
 
 const toDbShiftType = (tipo: ShiftType): ShiftRow['shift_type'] =>
   tipo === 'noturno' || tipo === 'final_de_semana' || tipo === 'extra' ? tipo : 'semana';
+const toDbShiftStatus = (status: ShiftStatus): ShiftRow['shift_status'] =>
+  status === 'planned' || status === 'paid' || status === 'canceled' ? status : 'completed';
+const toDbShiftModality = (modality: ShiftModality): ShiftRow['modality'] =>
+  modality === 'meio_plantao' || modality === 'horas' ? modality : 'plantao';
 
 export const useAppStore = create<AppState>()((set, get) => ({
   ...initial(),
@@ -257,13 +271,32 @@ export const useAppStore = create<AppState>()((set, get) => ({
         ? Math.max(horas, 0) / HOURS_PER_PLANTAO
         : 1;
     const valor = Math.round(valorBaseTipo * fator);
-    const optimisticShift: Shift = { id: `tmp-${Date.now()}`, valor, data, tipo, concluido: true };
+    const status: ShiftStatus = 'completed';
+    const optimisticShift: Shift = {
+      id: `tmp-${Date.now()}`,
+      valor,
+      data,
+      tipo,
+      concluido: true,
+      status,
+      modalidade: modalidade === 'meio_plantao' || modalidade === 'horas' ? modalidade : 'plantao',
+      horas: modalidade === 'horas' ? Math.max(horas, 0) : null,
+      localId: null,
+      dataPrevistaPagamento: null,
+      dataPagamento: null
+    };
     set((s) => ({ shifts: [...s.shifts, optimisticShift] }));
     get().recompute();
     try {
       await shiftsRepository.createShift({
         shift_date: new Date(data).toISOString().slice(0, 10),
         shift_type: toDbShiftType(tipo),
+        shift_status: toDbShiftStatus(status),
+        modality: toDbShiftModality(optimisticShift.modalidade),
+        hours: optimisticShift.horas ?? null,
+        location_id: optimisticShift.localId ?? null,
+        payment_due_date: optimisticShift.dataPrevistaPagamento ?? null,
+        paid_at: optimisticShift.dataPagamento ?? null,
         gross_value: valor,
         net_value: valor,
         is_completed: true,
@@ -287,6 +320,12 @@ export const useAppStore = create<AppState>()((set, get) => ({
       await shiftsRepository.updateShift(id, {
         shift_date: new Date(current.data).toISOString().slice(0, 10),
         shift_type: toDbShiftType(current.tipo),
+        shift_status: toDbShiftStatus(current.status),
+        modality: toDbShiftModality(current.modalidade),
+        hours: current.horas ?? null,
+        location_id: current.localId ?? null,
+        payment_due_date: current.dataPrevistaPagamento ?? null,
+        paid_at: current.dataPagamento ?? null,
         gross_value: current.valor,
         net_value: current.valor,
         is_completed: current.concluido
