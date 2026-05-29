@@ -19,7 +19,8 @@ export const plantoesMes = (plantoesAnoValor: number, mesesRestantes = 12) => Ma
 export const progressoMensalPercentual = (plantoesRealizadosMes: number, plantoesMesMeta: number) =>
   plantoesMesMeta <= 0 ? 0 : Math.min((n(plantoesRealizadosMes) / n(plantoesMesMeta)) * 100, 100);
 
-export const plantoesRestantesMes = (plantoesMesMeta: number, realizadosMes: number) => Math.max(n(plantoesMesMeta) - n(realizadosMes), 0);
+export const plantoesRestantesMes = (plantoesMesMeta: number, realizadosMes: number) =>
+  Math.ceil(Math.max(n(plantoesMesMeta) - n(realizadosMes), 0));
 
 export const countCompletedShiftsInMonth = (
   shifts: Shift[],

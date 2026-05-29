@@ -654,6 +654,7 @@ function Home() {
   const completed = view === 'mes' ? completedMonth : completedYear;
   const progress = target <= 0 ? 0 : Math.min((completed / target) * 100, 100);
   const remaining = Math.max(target - completed, 0);
+  const remainingInt = Math.ceil(remaining);
   const periodLabel = view === 'mes' ? 'mês' : 'ano';
 
   return (
@@ -693,7 +694,7 @@ function Home() {
         <div className="home-v2-hero surface-card">
           <div className="home-v2-hero-value">{Math.round(progress)}%</div>
           <div className="home-v2-hero-sub">
-            {progress >= 100 ? 'Meta concluída no período selecionado.' : `Faltam ${remaining} plantões para concluir a meta.`}
+            {progress >= 100 ? 'Meta concluída no período selecionado.' : `Faltam ${remainingInt} plantões para concluir a meta.`}
           </div>
         </div>
 
@@ -717,7 +718,7 @@ function Home() {
           ) : (
             <>
               <div>Ainda faltam</div>
-              <div className="home-title-strong">{Math.ceil(remaining)} plantões</div>
+              <div className="home-title-strong">{remainingInt} plantões</div>
               <div>para você bater</div>
               <div>a meta do {periodLabel}.</div>
             </>
