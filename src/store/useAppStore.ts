@@ -1,7 +1,7 @@
 import { create } from 'zustand';
-import { financialSettingsRepository, goalsRepository, profileRepository, shiftsRepository, simulationsRepository } from '../repositories';
+import { financialSettingsRepository, goalsRepository, locationsRepository, profileRepository, shiftsRepository, simulationsRepository } from '../repositories';
 import type { GoalCategoryDb, GoalRow, ShiftRow } from '../types/database';
-import type { FinancialPlan, Goal, Shift, ShiftModality, ShiftStatus, ShiftType, SimulationScenario, UserProfile } from '../types/domain';
+import type { FinancialPlan, Goal, Location, Shift, ShiftModality, ShiftStatus, ShiftType, SimulationScenario, UserProfile } from '../types/domain';
 import { buildPlan, countCompletedShiftsInMonth, plantoesRestantesMes, progressoMensalPercentual, runSimulation } from '../utils/calculations';
 
 const HOURS_PER_PLANTAO = 12;
@@ -11,14 +11,16 @@ interface AddShiftInput {
   tipo: ShiftType;
   modalidade?: 'plantao' | 'meio_plantao' | 'horas';
   horas?: number;
+  localId?: string | null;
 }
-type Tab = 'home' | 'metas' | 'simulacao' | 'plantoes' | 'perfil';
+type Tab = 'home' | 'metas' | 'simulacao' | 'plantoes' | 'locais' | 'perfil';
 
 interface AppState {
   isHydratedFromCloud: boolean;
   onboardingCompleted: boolean;
   tab: Tab;
   profile: UserProfile;
+  locations: Location[];
   goals: Goal[];
   shifts: Shift[];
   plan: FinancialPlan;
@@ -30,6 +32,9 @@ interface AppState {
   hydrateFromSupabase: () => Promise<void>;
   setTab: (tab: Tab) => void;
   updateProfile: (patch: Partial<UserProfile>) => Promise<void>;
+  addLocation: (location: Omit<Location, 'id'>) => Promise<void>;
+  updateLocation: (id: string, patch: Partial<Omit<Location, 'id'>>) => Promise<void>;
+  removeLocation: (id: string) => Promise<void>;
   addGoal: (goal: Omit<Goal, 'id'>) => Promise<void>;
   updateGoal: (id: string, patch: Partial<Omit<Goal, 'id'>>) => Promise<void>;
   removeGoal: (id: string) => Promise<void>;
@@ -63,6 +68,7 @@ const initial = () => {
     onboardingCompleted: false,
     tab: 'home' as Tab,
     profile,
+    locations: [],
     goals,
     shifts,
     plan,
@@ -118,6 +124,17 @@ const toDomainShift = (shift: ShiftRow): Shift => ({
   dataPagamento: shift.paid_at
 });
 
+const toDomainLocation = (location: Awaited<ReturnType<typeof locationsRepository.listCurrentUserLocations>>[number]): Location => ({
+  id: location.id,
+  nome: location.name,
+  cor: location.color,
+  valorPlantaoPadrao: Number(location.default_shift_value),
+  adicionalNoturno: Number(location.night_shift_extra),
+  adicionalFinalSemana: Number(location.weekend_shift_extra),
+  prazoPagamentoDias: Number(location.payment_term_days),
+  ativo: Boolean(location.is_active)
+});
+
 const toDbShiftType = (tipo: ShiftType): ShiftRow['shift_type'] =>
   tipo === 'noturno' || tipo === 'final_de_semana' || tipo === 'extra' ? tipo : 'semana';
 const toDbShiftStatus = (status: ShiftStatus): ShiftRow['shift_status'] =>
@@ -146,12 +163,13 @@ export const useAppStore = create<AppState>()((set, get) => ({
     });
 
     try {
-      const [profileRow, settings, goalsRows, shiftsRows] = await Promise.race([
+      const [profileRow, settings, goalsRows, shiftsRows, locationsRows] = await Promise.race([
         Promise.all([
           profileRepository.getCurrentUserProfile(),
           financialSettingsRepository.getCurrentUserSettings(),
           goalsRepository.listCurrentUserGoals(false),
-          shiftsRepository.listCurrentUserShifts({ includeIncomplete: true })
+          shiftsRepository.listCurrentUserShifts({ includeIncomplete: true }),
+          locationsRepository.listCurrentUserLocations(false)
         ]),
         timeoutPromise
       ]);
@@ -162,6 +180,7 @@ export const useAppStore = create<AppState>()((set, get) => ({
       }
 
       const profile = toDomainProfile(profileRow?.full_name ?? null, settings);
+      const locations = locationsRows.map(toDomainLocation);
       const goals = goalsRows.map(toDomainGoal);
       const shifts = shiftsRows.map(toDomainShift);
       const plan = buildPlan(profile, goals, shifts);
@@ -172,6 +191,7 @@ export const useAppStore = create<AppState>()((set, get) => ({
         isHydratedFromCloud: true,
         onboardingCompleted: s.onboardingCompleted || onboardingCompleted,
         profile,
+        locations,
         goals,
         shifts,
         plan,
@@ -207,6 +227,58 @@ export const useAppStore = create<AppState>()((set, get) => ({
       ]);
     } catch (error) {
       console.error('Failed to persist profile', error);
+    }
+  },
+  addLocation: async (location) => {
+    const optimisticLocation: Location = { ...location, id: `tmp-${Date.now()}` };
+    set((s) => ({ locations: [...s.locations, optimisticLocation] }));
+    try {
+      await locationsRepository.createLocation({
+        name: location.nome,
+        color: location.cor,
+        default_shift_value: location.valorPlantaoPadrao,
+        night_shift_extra: location.adicionalNoturno,
+        weekend_shift_extra: location.adicionalFinalSemana,
+        payment_term_days: location.prazoPagamentoDias,
+        is_active: location.ativo
+      });
+      await get().hydrateFromSupabase();
+    } catch (error) {
+      console.error('Failed to add location', error);
+      await get().hydrateFromSupabase();
+    }
+  },
+  updateLocation: async (id, patch) => {
+    set((s) => ({
+      locations: s.locations.map((location) => (location.id === id ? { ...location, ...patch } : location))
+    }));
+    try {
+      if (id.startsWith('tmp-')) return;
+      await locationsRepository.updateLocation(id, {
+        name: patch.nome,
+        color: patch.cor,
+        default_shift_value: patch.valorPlantaoPadrao,
+        night_shift_extra: patch.adicionalNoturno,
+        weekend_shift_extra: patch.adicionalFinalSemana,
+        payment_term_days: patch.prazoPagamentoDias,
+        is_active: patch.ativo
+      });
+      await get().hydrateFromSupabase();
+    } catch (error) {
+      console.error('Failed to update location', error);
+      await get().hydrateFromSupabase();
+    }
+  },
+  removeLocation: async (id) => {
+    set((s) => ({ locations: s.locations.filter((location) => location.id !== id) }));
+    try {
+      if (!id.startsWith('tmp-')) {
+        await locationsRepository.deleteLocation(id);
+      }
+      await get().hydrateFromSupabase();
+    } catch (error) {
+      console.error('Failed to remove location', error);
+      await get().hydrateFromSupabase();
     }
   },
   addGoal: async (goal) => {
@@ -260,10 +332,13 @@ export const useAppStore = create<AppState>()((set, get) => ({
       await get().hydrateFromSupabase();
     }
   },
-  addShift: async ({ data, tipo, modalidade = 'plantao', horas = 0 }) => {
+  addShift: async ({ data, tipo, modalidade = 'plantao', horas = 0, localId = null }) => {
     const p = get().profile;
-    const base = p.valorPlantao;
-    const acrescimo = tipo === 'noturno' ? p.adicionalNoturno : tipo === 'final_de_semana' ? p.adicionalFinalSemana : 0;
+    const local = get().locations.find((l) => l.id === localId);
+    const base = local ? local.valorPlantaoPadrao : p.valorPlantao;
+    const adicionalNoturno = local ? local.adicionalNoturno : p.adicionalNoturno;
+    const adicionalFinalSemana = local ? local.adicionalFinalSemana : p.adicionalFinalSemana;
+    const acrescimo = tipo === 'noturno' ? adicionalNoturno : tipo === 'final_de_semana' ? adicionalFinalSemana : 0;
     const valorBaseTipo = base + acrescimo;
     const fator = modalidade === 'meio_plantao'
       ? 0.5
@@ -272,6 +347,10 @@ export const useAppStore = create<AppState>()((set, get) => ({
         : 1;
     const valor = Math.round(valorBaseTipo * fator);
     const status: ShiftStatus = 'completed';
+    const shiftDate = new Date(data);
+    const paymentDueDate = local
+      ? new Date(shiftDate.getTime() + Math.max(local.prazoPagamentoDias, 0) * 24 * 60 * 60 * 1000).toISOString().slice(0, 10)
+      : null;
     const optimisticShift: Shift = {
       id: `tmp-${Date.now()}`,
       valor,
@@ -281,8 +360,8 @@ export const useAppStore = create<AppState>()((set, get) => ({
       status,
       modalidade: modalidade === 'meio_plantao' || modalidade === 'horas' ? modalidade : 'plantao',
       horas: modalidade === 'horas' ? Math.max(horas, 0) : null,
-      localId: null,
-      dataPrevistaPagamento: null,
+      localId,
+      dataPrevistaPagamento: paymentDueDate,
       dataPagamento: null
     };
     set((s) => ({ shifts: [...s.shifts, optimisticShift] }));

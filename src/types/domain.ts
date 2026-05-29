@@ -37,6 +37,17 @@ export interface Shift {
   dataPagamento?: string | null;
 }
 
+export interface Location {
+  id: string;
+  nome: string;
+  cor: string;
+  valorPlantaoPadrao: number;
+  adicionalNoturno: number;
+  adicionalFinalSemana: number;
+  prazoPagamentoDias: number;
+  ativo: boolean;
+}
+
 export interface FinancialPlan {
   custoAnual: number;
   metaMensal: number;

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { useAppStore } from './store/useAppStore';
 import { financialSettingsRepository, goalsRepository, profileRepository, shiftsRepository } from './repositories';
 import { formatBRL } from './utils/format';
-import type { Goal, Shift, ShiftType } from './types/domain';
+import type { Goal, Location, Shift, ShiftType } from './types/domain';
 import { buildPlan } from './utils/calculations';
 import { LoginScreen } from './components/LoginScreen';
 import { AdvisorScreen } from './components/AdvisorScreen';
@@ -68,7 +68,7 @@ function AppMenu({ open, onClose }: { open: boolean; onClose: () => void }) {
   const tab = useAppStore((s) => s.tab);
   const setTab = useAppStore((s) => s.setTab);
 
-  const go = (target: 'home' | 'metas' | 'simulacao' | 'plantoes' | 'perfil') => {
+  const go = (target: 'home' | 'metas' | 'simulacao' | 'plantoes' | 'locais' | 'perfil') => {
     setTab(target);
     onClose();
   };
@@ -82,6 +82,7 @@ function AppMenu({ open, onClose }: { open: boolean; onClose: () => void }) {
           <button className={`menu-link ${tab === 'home' ? 'active' : ''}`} onClick={() => go('home')}>Home</button>
           <button className={`menu-link ${tab === 'metas' ? 'active' : ''}`} onClick={() => go('metas')}>Objetivos</button>
           <button className={`menu-link ${tab === 'plantoes' ? 'active' : ''}`} onClick={() => go('plantoes')}>Plantões</button>
+          <button className={`menu-link ${tab === 'locais' ? 'active' : ''}`} onClick={() => go('locais')}>Locais</button>
           <button className={`menu-link ${tab === 'simulacao' ? 'active' : ''}`} onClick={() => go('simulacao')}>Simulador</button>
           <button className={`menu-link ${tab === 'perfil' ? 'active' : ''}`} onClick={() => go('perfil')}>Perfil</button>
         </nav>
@@ -609,6 +610,7 @@ function Onboarding() {
 
 function Home() {
   const profile = useAppStore((s) => s.profile);
+  const locations = useAppStore((s) => s.locations);
   const shifts = useAppStore((s) => s.shifts);
   const plan = useAppStore((s) => s.plan);
   const addShift = useAppStore((s) => s.addShift);
@@ -618,6 +620,7 @@ function Home() {
   const [type, setType] = useState<ShiftType>('semana');
   const [modalidade, setModalidade] = useState<'plantao' | 'meio_plantao' | 'horas'>('plantao');
   const [horas, setHoras] = useState('');
+  const [selectedLocationId, setSelectedLocationId] = useState('');
   const [view, setView] = useState<'mes' | 'ano'>('mes');
   const [year, month, day] = date.split('-').map(Number);
   const currentYear = new Date().getFullYear();
@@ -773,6 +776,13 @@ function Home() {
                   <option value="meio_plantao">1/2 plantão</option>
                   <option value="horas">x horas</option>
                 </select>
+                <div className="field-label">LOCAL (OPCIONAL)</div>
+                <select className="select modal-select modal-select-wide" value={selectedLocationId} onChange={(e) => setSelectedLocationId(e.target.value)}>
+                  <option value="">Sem local</option>
+                  {locations.map((location) => (
+                    <option key={location.id} value={location.id}>{location.nome}</option>
+                  ))}
+                </select>
                 {modalidade === 'horas' && (
                   <>
                     <div className="field-label">QUANTAS HORAS</div>
@@ -794,10 +804,12 @@ function Home() {
                       data: new Date(date).toISOString(),
                       tipo: type,
                       modalidade,
-                      horas: modalidade === 'horas' ? Number(horas.replace(',', '.')) || 0 : undefined
+                      horas: modalidade === 'horas' ? Number(horas.replace(',', '.')) || 0 : undefined,
+                      localId: selectedLocationId || null
                     });
                     setModalidade('plantao');
                     setHoras('');
+                    setSelectedLocationId('');
                     setOpen(false);
                   }}
                   disabled={modalidade === 'horas' && (Number(horas.replace(',', '.')) || 0) <= 0}
@@ -1347,6 +1359,129 @@ function Plantoes() {
   );
 }
 
+function Locais() {
+  const locations = useAppStore((s) => s.locations);
+  const addLocation = useAppStore((s) => s.addLocation);
+  const updateLocation = useAppStore((s) => s.updateLocation);
+  const removeLocation = useAppStore((s) => s.removeLocation);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [editing, setEditing] = useState<Location | null>(null);
+  const [name, setName] = useState('');
+  const [valorBase, setValorBase] = useState('');
+  const [extraNoturno, setExtraNoturno] = useState('');
+  const [extraFds, setExtraFds] = useState('');
+  const [prazoDias, setPrazoDias] = useState('30');
+
+  const resetForm = () => {
+    setEditing(null);
+    setName('');
+    setValorBase('');
+    setExtraNoturno('');
+    setExtraFds('');
+    setPrazoDias('30');
+  };
+
+  const openEdit = (location: Location) => {
+    setEditing(location);
+    setName(location.nome);
+    setValorBase(String(Math.round(location.valorPlantaoPadrao)));
+    setExtraNoturno(String(Math.round(location.adicionalNoturno)));
+    setExtraFds(String(Math.round(location.adicionalFinalSemana)));
+    setPrazoDias(String(Math.max(0, Math.round(location.prazoPagamentoDias))));
+  };
+
+  const onSave = async () => {
+    const payload = {
+      nome: name.trim(),
+      cor: '#111111',
+      valorPlantaoPadrao: toNum(valorBase),
+      adicionalNoturno: toNum(extraNoturno),
+      adicionalFinalSemana: toNum(extraFds),
+      prazoPagamentoDias: Math.max(0, toNum(prazoDias)),
+      ativo: true
+    };
+
+    if (!payload.nome) return;
+
+    if (editing) {
+      await updateLocation(editing.id, payload);
+    } else {
+      await addLocation(payload);
+    }
+    resetForm();
+  };
+
+  return (
+    <>
+      <div className="screen content-screen">
+        <div className="home-top">
+          <div>
+            <h1 className="display">Locais</h1>
+            <p className="hero-subtitle">Cadastre locais e agilize seu registro.</p>
+          </div>
+          <button className="home-menu" type="button" aria-label="Abrir menu" onClick={() => setMenuOpen(true)}>
+            <span />
+            <span />
+            <span />
+          </button>
+        </div>
+
+        <div className="surface-card section stack">
+          <div className="field-group">
+            <label className="field-label">Nome</label>
+            <input className="input" placeholder="Ex.: Hospital Central" value={name} onChange={(e) => setName(e.target.value)} />
+          </div>
+          <div className="field-group">
+            <label className="field-label">Valor padrão do plantão</label>
+            <input className="input" placeholder="R$" value={valorBase} onChange={(e) => setValorBase(e.target.value)} />
+          </div>
+          <div className="field-group">
+            <label className="field-label">Adicional noturno</label>
+            <input className="input" placeholder="R$" value={extraNoturno} onChange={(e) => setExtraNoturno(e.target.value)} />
+          </div>
+          <div className="field-group">
+            <label className="field-label">Adicional final de semana</label>
+            <input className="input" placeholder="R$" value={extraFds} onChange={(e) => setExtraFds(e.target.value)} />
+          </div>
+          <div className="field-group">
+            <label className="field-label">Prazo de pagamento (dias)</label>
+            <input className="input" placeholder="30" value={prazoDias} onChange={(e) => setPrazoDias(e.target.value)} />
+          </div>
+          <button className="btn-main" onClick={() => void onSave()}>
+            {editing ? 'Salvar alterações' : 'Criar local'}
+          </button>
+          {editing && (
+            <button className="btn-secondary" onClick={resetForm}>Cancelar edição</button>
+          )}
+        </div>
+
+        <div className="surface-card section stack">
+          <div className="kpi-label">Seus locais</div>
+          {locations.length === 0 && <div className="shifts-empty">Nenhum local cadastrado.</div>}
+          {locations.map((location) => (
+            <div key={location.id} className="goal-card">
+              <div className="goal-title-row">
+                <div className="goal-name">{location.nome}</div>
+                <div className="goal-money">{formatBRL(location.valorPlantaoPadrao)}</div>
+              </div>
+              <div className="goal-meta-row">
+                <span>Noturno: {formatBRL(location.adicionalNoturno)}</span>
+                <span>FDS: {formatBRL(location.adicionalFinalSemana)}</span>
+                <span>Prazo: {location.prazoPagamentoDias} dias</span>
+              </div>
+              <div className="goal-actions">
+                <button className="goal-action-edit" onClick={() => openEdit(location)}>Editar</button>
+                <button className="goal-action-delete" onClick={() => void removeLocation(location.id)}>Excluir</button>
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+      <AppMenu open={menuOpen} onClose={() => setMenuOpen(false)} />
+    </>
+  );
+}
+
 function Perfil() {
   const profile = useAppStore((s) => s.profile);
   const plan = useAppStore((s) => s.plan);
@@ -1735,7 +1870,19 @@ export function App() {
 
   return (
     <div className={`app-shell ${uiVariant === 'v2' ? 'ui-v2' : ''}`}>
-      {!onboardingCompleted ? <Onboarding /> : tab === 'home' ? <Home /> : tab === 'metas' ? <Metas /> : tab === 'simulacao' ? <Simulacao /> : tab === 'plantoes' ? <Plantoes /> : <Perfil />}
+      {!onboardingCompleted
+        ? <Onboarding />
+        : tab === 'home'
+          ? <Home />
+          : tab === 'metas'
+            ? <Metas />
+            : tab === 'simulacao'
+              ? <Simulacao />
+              : tab === 'plantoes'
+                ? <Plantoes />
+                : tab === 'locais'
+                  ? <Locais />
+                  : <Perfil />}
     </div>
   );
 }
