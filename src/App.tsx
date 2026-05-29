@@ -68,7 +68,7 @@ function AppMenu({ open, onClose }: { open: boolean; onClose: () => void }) {
   const tab = useAppStore((s) => s.tab);
   const setTab = useAppStore((s) => s.setTab);
 
-  const go = (target: 'home' | 'metas' | 'simulacao' | 'plantoes' | 'locais' | 'perfil') => {
+  const go = (target: 'home' | 'metas' | 'simulacao' | 'plantoes' | 'agenda' | 'locais' | 'perfil') => {
     setTab(target);
     onClose();
   };
@@ -82,6 +82,7 @@ function AppMenu({ open, onClose }: { open: boolean; onClose: () => void }) {
           <button className={`menu-link ${tab === 'home' ? 'active' : ''}`} onClick={() => go('home')}>Home</button>
           <button className={`menu-link ${tab === 'metas' ? 'active' : ''}`} onClick={() => go('metas')}>Objetivos</button>
           <button className={`menu-link ${tab === 'plantoes' ? 'active' : ''}`} onClick={() => go('plantoes')}>Plantões</button>
+          <button className={`menu-link ${tab === 'agenda' ? 'active' : ''}`} onClick={() => go('agenda')}>Agenda</button>
           <button className={`menu-link ${tab === 'locais' ? 'active' : ''}`} onClick={() => go('locais')}>Locais</button>
           <button className={`menu-link ${tab === 'simulacao' ? 'active' : ''}`} onClick={() => go('simulacao')}>Simulador</button>
           <button className={`menu-link ${tab === 'perfil' ? 'active' : ''}`} onClick={() => go('perfil')}>Perfil</button>
@@ -1359,6 +1360,188 @@ function Plantoes() {
   );
 }
 
+function Agenda() {
+  const shifts = useAppStore((s) => s.shifts);
+  const addShift = useAppStore((s) => s.addShift);
+  const updateShift = useAppStore((s) => s.updateShift);
+  const removeShift = useAppStore((s) => s.removeShift);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [cursorDate, setCursorDate] = useState(new Date());
+  const [selectedDate, setSelectedDate] = useState(new Date());
+  const [openCreate, setOpenCreate] = useState(false);
+  const [newType, setNewType] = useState<ShiftType>('semana');
+  const [newStatus, setNewStatus] = useState<'planned' | 'completed' | 'paid' | 'canceled'>('planned');
+  const [newModalidade, setNewModalidade] = useState<'plantao' | 'meio_plantao' | 'horas'>('plantao');
+  const [newHoras, setNewHoras] = useState('');
+
+  const year = cursorDate.getFullYear();
+  const month = cursorDate.getMonth();
+  const firstDay = new Date(year, month, 1);
+  const startOffset = firstDay.getDay();
+  const daysInMonth = new Date(year, month + 1, 0).getDate();
+  const monthLabel = new Intl.DateTimeFormat('pt-BR', { month: 'long', year: 'numeric' }).format(cursorDate);
+
+  const slots = Array.from({ length: 42 }, (_, i) => {
+    const dayNum = i - startOffset + 1;
+    if (dayNum < 1 || dayNum > daysInMonth) return null;
+    return new Date(year, month, dayNum);
+  });
+
+  const sameDate = (a: Date, b: Date) =>
+    a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
+
+  const selectedShifts = shifts
+    .filter((shift) => sameDate(new Date(shift.data), selectedDate))
+    .sort((a, b) => new Date(a.data).getTime() - new Date(b.data).getTime());
+
+  const shiftStatusLabel = (status: Shift['status']) =>
+    status === 'paid' ? 'Pago' : status === 'planned' ? 'Planejado' : status === 'canceled' ? 'Cancelado' : 'Realizado';
+
+  const onCreate = async () => {
+    await addShift({
+      data: new Date(selectedDate.getFullYear(), selectedDate.getMonth(), selectedDate.getDate(), 12).toISOString(),
+      tipo: newType,
+      status: newStatus,
+      modalidade: newModalidade,
+      horas: newModalidade === 'horas' ? Number(newHoras.replace(',', '.')) || 0 : undefined
+    });
+    setOpenCreate(false);
+    setNewType('semana');
+    setNewStatus('planned');
+    setNewModalidade('plantao');
+    setNewHoras('');
+  };
+
+  return (
+    <>
+      <div className="screen content-screen">
+        <div className="home-top">
+          <div>
+            <h1 className="display">Agenda</h1>
+            <p className="hero-subtitle">Planeje e ajuste seus plantões por data.</p>
+          </div>
+          <button className="home-menu" type="button" aria-label="Abrir menu" onClick={() => setMenuOpen(true)}>
+            <span />
+            <span />
+            <span />
+          </button>
+        </div>
+
+        <div className="surface-card section stack">
+          <div className="agenda-month-head">
+            <button className="btn-chip" onClick={() => setCursorDate(new Date(year, month - 1, 1))}>‹</button>
+            <div className="agenda-month-title">{monthLabel}</div>
+            <button className="btn-chip" onClick={() => setCursorDate(new Date(year, month + 1, 1))}>›</button>
+          </div>
+          <div className="agenda-weekdays">
+            {['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'].map((w) => <span key={w}>{w}</span>)}
+          </div>
+          <div className="agenda-grid">
+            {slots.map((date, idx) => {
+              if (!date) return <div key={`empty-${idx}`} className="agenda-cell empty" />;
+              const isSelected = sameDate(date, selectedDate);
+              const dayShifts = shifts.filter((shift) => sameDate(new Date(shift.data), date));
+              const hasPaid = dayShifts.some((s) => s.status === 'paid');
+              const hasPlanned = dayShifts.some((s) => s.status === 'planned');
+              const hasCompleted = dayShifts.some((s) => s.status === 'completed');
+              return (
+                <button key={date.toISOString()} className={`agenda-cell ${isSelected ? 'selected' : ''}`} onClick={() => setSelectedDate(date)}>
+                  <span>{date.getDate()}</span>
+                  <span className={`agenda-dot ${hasPaid ? 'paid' : hasPlanned ? 'planned' : hasCompleted ? 'completed' : ''}`} />
+                </button>
+              );
+            })}
+          </div>
+          <button className="btn-main" onClick={() => setOpenCreate(true)}>Criar plantão nesta data</button>
+        </div>
+
+        <div className="surface-card section stack">
+          <div className="kpi-label">Plantões de {selectedDate.toLocaleDateString('pt-BR')}</div>
+          {selectedShifts.length === 0 && <div className="shifts-empty">Nenhum plantão neste dia.</div>}
+          {selectedShifts.map((shift) => (
+            <div key={shift.id} className="shifts-row agenda-row">
+              <div className="agenda-row-main">
+                <strong>{shift.tipo === 'semana' ? 'Normal' : shift.tipo === 'final_de_semana' ? 'Final de semana' : shift.tipo === 'noturno' ? 'Noturno' : 'Extra'}</strong>
+                <span>{formatBRL(shift.valor)}</span>
+              </div>
+              <div className="agenda-row-edit">
+                <select
+                  className="select"
+                  value={shift.status}
+                  onChange={(e) => void updateShift(shift.id, { status: e.target.value as Shift['status'], concluido: e.target.value === 'completed' || e.target.value === 'paid' })}
+                >
+                  <option value="planned">Planejado</option>
+                  <option value="completed">Realizado</option>
+                  <option value="paid">Pago</option>
+                  <option value="canceled">Cancelado</option>
+                </select>
+                <select className="select" value={shift.tipo} onChange={(e) => void updateShift(shift.id, { tipo: e.target.value as ShiftType })}>
+                  <option value="semana">Normal</option>
+                  <option value="final_de_semana">Final de semana</option>
+                  <option value="noturno">Noturno</option>
+                  <option value="extra">Extra</option>
+                </select>
+              </div>
+              <div className="agenda-row-actions">
+                <span className={`status-chip ${shift.status}`}>{shiftStatusLabel(shift.status)}</span>
+                <button className="row-link danger" onClick={() => void removeShift(shift.id)}>Excluir</button>
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+      <AppMenu open={menuOpen} onClose={() => setMenuOpen(false)} />
+
+      {openCreate && (
+        <div className="modal-overlay" onClick={() => setOpenCreate(false)}>
+          <div className="modal" onClick={(e) => e.stopPropagation()}>
+            <h3 className="modal-title">Novo plantão</h3>
+            <div className="stack">
+              <div className="field-group">
+                <label className="field-label">Data</label>
+                <input className="input" value={selectedDate.toLocaleDateString('pt-BR')} disabled />
+              </div>
+              <div className="field-group">
+                <label className="field-label">Tipo</label>
+                <select className="select" value={newType} onChange={(e) => setNewType(e.target.value as ShiftType)}>
+                  <option value="semana">Normal</option>
+                  <option value="final_de_semana">Final de semana</option>
+                  <option value="noturno">Noturno</option>
+                  <option value="extra">Extra</option>
+                </select>
+              </div>
+              <div className="field-group">
+                <label className="field-label">Status</label>
+                <select className="select" value={newStatus} onChange={(e) => setNewStatus(e.target.value as 'planned' | 'completed' | 'paid' | 'canceled')}>
+                  <option value="planned">Planejado</option>
+                  <option value="completed">Realizado</option>
+                  <option value="paid">Pago</option>
+                  <option value="canceled">Cancelado</option>
+                </select>
+              </div>
+              <div className="field-group">
+                <label className="field-label">Registro</label>
+                <select className="select" value={newModalidade} onChange={(e) => setNewModalidade(e.target.value as 'plantao' | 'meio_plantao' | 'horas')}>
+                  <option value="plantao">plantão</option>
+                  <option value="meio_plantao">1/2 plantão</option>
+                  <option value="horas">x horas</option>
+                </select>
+              </div>
+              {newModalidade === 'horas' && (
+                <div className="field-group">
+                  <label className="field-label">Quantas horas</label>
+                  <input className="input" type="number" min="1" step="1" placeholder="Ex.: 6" value={newHoras} onChange={(e) => setNewHoras(e.target.value)} />
+                </div>
+              )}
+              <button className="btn-main" onClick={() => void onCreate()} disabled={newModalidade === 'horas' && (Number(newHoras.replace(',', '.')) || 0) <= 0}>Salvar</button>
+            </div>
+          </div>
+        </div>
+      )}
+    </>
+  );
+}
+
 function Locais() {
   const locations = useAppStore((s) => s.locations);
   const addLocation = useAppStore((s) => s.addLocation);
@@ -1880,6 +2063,8 @@ export function App() {
               ? <Simulacao />
               : tab === 'plantoes'
                 ? <Plantoes />
+                : tab === 'agenda'
+                  ? <Agenda />
                 : tab === 'locais'
                   ? <Locais />
                   : <Perfil />}

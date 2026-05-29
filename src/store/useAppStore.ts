@@ -12,8 +12,9 @@ interface AddShiftInput {
   modalidade?: 'plantao' | 'meio_plantao' | 'horas';
   horas?: number;
   localId?: string | null;
+  status?: ShiftStatus;
 }
-type Tab = 'home' | 'metas' | 'simulacao' | 'plantoes' | 'locais' | 'perfil';
+type Tab = 'home' | 'metas' | 'simulacao' | 'plantoes' | 'agenda' | 'locais' | 'perfil';
 
 interface AppState {
   isHydratedFromCloud: boolean;
@@ -332,7 +333,7 @@ export const useAppStore = create<AppState>()((set, get) => ({
       await get().hydrateFromSupabase();
     }
   },
-  addShift: async ({ data, tipo, modalidade = 'plantao', horas = 0, localId = null }) => {
+  addShift: async ({ data, tipo, modalidade = 'plantao', horas = 0, localId = null, status = 'completed' }) => {
     const p = get().profile;
     const local = get().locations.find((l) => l.id === localId);
     const base = local ? local.valorPlantaoPadrao : p.valorPlantao;
@@ -346,7 +347,8 @@ export const useAppStore = create<AppState>()((set, get) => ({
         ? Math.max(horas, 0) / HOURS_PER_PLANTAO
         : 1;
     const valor = Math.round(valorBaseTipo * fator);
-    const status: ShiftStatus = 'completed';
+    const concluido = status === 'completed' || status === 'paid';
+    const paidAt = status === 'paid' ? new Date().toISOString().slice(0, 10) : null;
     const shiftDate = new Date(data);
     const paymentDueDate = local
       ? new Date(shiftDate.getTime() + Math.max(local.prazoPagamentoDias, 0) * 24 * 60 * 60 * 1000).toISOString().slice(0, 10)
@@ -356,13 +358,13 @@ export const useAppStore = create<AppState>()((set, get) => ({
       valor,
       data,
       tipo,
-      concluido: true,
+      concluido,
       status,
       modalidade: modalidade === 'meio_plantao' || modalidade === 'horas' ? modalidade : 'plantao',
       horas: modalidade === 'horas' ? Math.max(horas, 0) : null,
       localId,
       dataPrevistaPagamento: paymentDueDate,
-      dataPagamento: null
+      dataPagamento: paidAt
     };
     set((s) => ({ shifts: [...s.shifts, optimisticShift] }));
     get().recompute();
@@ -378,7 +380,7 @@ export const useAppStore = create<AppState>()((set, get) => ({
         paid_at: optimisticShift.dataPagamento ?? null,
         gross_value: valor,
         net_value: valor,
-        is_completed: true,
+        is_completed: concluido,
         source: 'manual',
         notes: null
       });

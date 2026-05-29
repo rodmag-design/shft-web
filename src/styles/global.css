@@ -2607,3 +2607,130 @@ textarea {
   display: grid;
   gap: 10px;
 }
+
+.agenda-month-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.agenda-month-title {
+  font-size: 18px;
+  font-weight: 700;
+  text-transform: capitalize;
+}
+
+.agenda-weekdays {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 6px;
+  color: #7a7a7a;
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  margin-top: 4px;
+}
+
+.agenda-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.agenda-cell {
+  border: 1px solid var(--line);
+  background: #f3f3f3;
+  border-radius: 12px;
+  min-height: 46px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  cursor: pointer;
+  color: #1f1f1f;
+}
+
+.agenda-cell.empty {
+  border: 0;
+  background: transparent;
+  pointer-events: none;
+}
+
+.agenda-cell.selected {
+  background: #101010;
+  color: #fff;
+}
+
+.agenda-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: transparent;
+}
+
+.agenda-dot.completed {
+  background: #747474;
+}
+
+.agenda-dot.planned {
+  background: #b0b0b0;
+}
+
+.agenda-dot.paid {
+  background: #101010;
+}
+
+.agenda-row {
+  display: grid;
+  gap: 8px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 10px;
+  background: #f6f6f6;
+}
+
+.agenda-row-main {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
+.agenda-row-edit {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.agenda-row-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.status-chip {
+  display: inline-flex;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  padding: 4px 10px;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.status-chip.planned {
+  color: #646464;
+}
+
+.status-chip.completed {
+  color: #2f2f2f;
+}
+
+.status-chip.paid {
+  color: #111111;
+}
+
+.status-chip.canceled {
+  color: #8b8b8b;
+}
