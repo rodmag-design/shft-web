@@ -610,6 +610,8 @@ function Home() {
   const [menuOpen, setMenuOpen] = useState(false);
   const [date, setDate] = useState(new Date().toISOString().slice(0, 10));
   const [type, setType] = useState<ShiftType>('semana');
+  const [modalidade, setModalidade] = useState<'plantao' | 'meio_plantao' | 'horas'>('plantao');
+  const [horas, setHoras] = useState('');
   const [view, setView] = useState<'mes' | 'ano'>('mes');
   const [year, month, day] = date.split('-').map(Number);
   const currentYear = new Date().getFullYear();
@@ -625,11 +627,22 @@ function Home() {
   };
 
   const now = new Date();
-  const completedMonth = shifts.filter((x) => {
-    const d = new Date(x.data);
-    return x.concluido && d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear();
-  }).length;
-  const completedYear = shifts.filter((x) => x.concluido && new Date(x.data).getFullYear() === now.getFullYear()).length;
+  const baseShiftValue = Math.max(plan.valorLiquidoPlantao, 1);
+  const equivalent = (valor: number) => valor / baseShiftValue;
+  const completedMonth = shifts
+    .filter((x) => {
+      const d = new Date(x.data);
+      return x.concluido && d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear();
+    })
+    .reduce((sum, x) => sum + equivalent(x.valor), 0);
+  const completedYear = shifts
+    .filter((x) => x.concluido && new Date(x.data).getFullYear() === now.getFullYear())
+    .reduce((sum, x) => sum + equivalent(x.valor), 0);
+
+  const formatPlantaoUnits = (value: number) => {
+    const rounded = Math.round(value * 10) / 10;
+    return Number.isInteger(rounded) ? `${rounded}` : rounded.toFixed(1).replace('.', ',');
+  };
 
   const target = view === 'mes' ? plan.plantoesMes : plan.plantoesAno;
   const completed = view === 'mes' ? completedMonth : completedYear;
@@ -661,7 +674,7 @@ function Home() {
               </select>
               <span className="home-view-caret">⌄</span>
             </div>
-            <div className="home-chip"><strong>{completed}</strong> plantões</div>
+            <div className="home-chip"><strong>{formatPlantaoUnits(completed)}</strong> plantões</div>
           </div>
           <div className="home-inline-progress">
             <div className="home-inline-track">
@@ -685,7 +698,7 @@ function Home() {
           </div>
           <div className="home-v2-mini-card">
             <div className="kpi-label">Realizados</div>
-            <div className="kpi-value">{completed}</div>
+            <div className="kpi-value">{formatPlantaoUnits(completed)}</div>
           </div>
         </div>
 
@@ -698,7 +711,7 @@ function Home() {
           ) : (
             <>
               <div>Ainda faltam</div>
-              <div className="home-title-strong">{remaining} plantões</div>
+              <div className="home-title-strong">{Math.ceil(remaining)} plantões</div>
               <div>para você bater</div>
               <div>a meta do {periodLabel}.</div>
             </>
@@ -747,12 +760,40 @@ function Home() {
                   <option value="final_de_semana">final de semana</option>
                   <option value="noturno">noturno</option>
                 </select>
+                <div className="field-label">REGISTRO</div>
+                <select className="select modal-select modal-select-wide" value={modalidade} onChange={(e) => setModalidade(e.target.value as 'plantao' | 'meio_plantao' | 'horas')}>
+                  <option value="plantao">plantão</option>
+                  <option value="meio_plantao">1/2 plantão</option>
+                  <option value="horas">x horas</option>
+                </select>
+                {modalidade === 'horas' && (
+                  <>
+                    <div className="field-label">QUANTAS HORAS</div>
+                    <input
+                      className="input modal-select modal-select-wide"
+                      type="number"
+                      min="1"
+                      step="1"
+                      placeholder="Ex.: 6"
+                      value={horas}
+                      onChange={(e) => setHoras(e.target.value)}
+                    />
+                  </>
+                )}
                 <button
                   className="btn-main"
                   onClick={() => {
-                    addShift({ data: new Date(date).toISOString(), tipo: type });
+                    addShift({
+                      data: new Date(date).toISOString(),
+                      tipo: type,
+                      modalidade,
+                      horas: modalidade === 'horas' ? Number(horas.replace(',', '.')) || 0 : undefined
+                    });
+                    setModalidade('plantao');
+                    setHoras('');
                     setOpen(false);
                   }}
+                  disabled={modalidade === 'horas' && (Number(horas.replace(',', '.')) || 0) <= 0}
                 >
                   Salvar
                 </button>

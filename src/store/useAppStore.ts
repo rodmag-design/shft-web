@@ -4,7 +4,14 @@ import type { GoalCategoryDb, GoalRow, ShiftRow } from '../types/database';
 import type { FinancialPlan, Goal, Shift, ShiftType, SimulationScenario, UserProfile } from '../types/domain';
 import { buildPlan, countCompletedShiftsInMonth, plantoesRestantesMes, progressoMensalPercentual, runSimulation } from '../utils/calculations';
 
-interface AddShiftInput { data: string; tipo: ShiftType; }
+const HOURS_PER_PLANTAO = 12;
+
+interface AddShiftInput {
+  data: string;
+  tipo: ShiftType;
+  modalidade?: 'plantao' | 'meio_plantao' | 'horas';
+  horas?: number;
+}
 type Tab = 'home' | 'metas' | 'simulacao' | 'plantoes' | 'perfil';
 
 interface AppState {
@@ -50,7 +57,7 @@ const initial = () => {
   const goals: Goal[] = [];
   const shifts: Shift[] = [];
   const plan = buildPlan(profile, goals, shifts);
-  const completed = countCompletedShiftsInMonth(shifts);
+  const completed = countCompletedShiftsInMonth(shifts, new Date().getMonth(), new Date().getFullYear(), Math.max(profile.valorPlantao, 1));
   return {
     isHydratedFromCloud: false,
     onboardingCompleted: false,
@@ -144,7 +151,7 @@ export const useAppStore = create<AppState>()((set, get) => ({
       const goals = goalsRows.map(toDomainGoal);
       const shifts = shiftsRows.map(toDomainShift);
       const plan = buildPlan(profile, goals, shifts);
-      const completed = countCompletedShiftsInMonth(shifts);
+      const completed = countCompletedShiftsInMonth(shifts, new Date().getMonth(), new Date().getFullYear(), Math.max(profile.valorPlantao, 1));
       const onboardingCompleted = Boolean(settings.started_tracking_at);
 
       set((s) => ({
@@ -239,11 +246,17 @@ export const useAppStore = create<AppState>()((set, get) => ({
       await get().hydrateFromSupabase();
     }
   },
-  addShift: async ({ data, tipo }) => {
+  addShift: async ({ data, tipo, modalidade = 'plantao', horas = 0 }) => {
     const p = get().profile;
     const base = p.valorPlantao;
     const acrescimo = tipo === 'noturno' ? p.adicionalNoturno : tipo === 'final_de_semana' ? p.adicionalFinalSemana : 0;
-    const valor = base + acrescimo;
+    const valorBaseTipo = base + acrescimo;
+    const fator = modalidade === 'meio_plantao'
+      ? 0.5
+      : modalidade === 'horas'
+        ? Math.max(horas, 0) / HOURS_PER_PLANTAO
+        : 1;
+    const valor = Math.round(valorBaseTipo * fator);
     const optimisticShift: Shift = { id: `tmp-${Date.now()}`, valor, data, tipo, concluido: true };
     set((s) => ({ shifts: [...s.shifts, optimisticShift] }));
     get().recompute();
@@ -315,7 +328,7 @@ export const useAppStore = create<AppState>()((set, get) => ({
   recompute: () => {
     const s = get();
     const plan = buildPlan(s.profile, s.goals, s.shifts);
-    const completed = countCompletedShiftsInMonth(s.shifts);
+    const completed = countCompletedShiftsInMonth(s.shifts, new Date().getMonth(), new Date().getFullYear(), Math.max(s.profile.valorPlantao, 1));
     set({
       plan,
       monthlyProgressPercent: progressoMensalPercentual(completed, plan.plantoesMes),

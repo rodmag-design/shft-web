@@ -21,11 +21,18 @@ export const progressoMensalPercentual = (plantoesRealizadosMes: number, plantoe
 
 export const plantoesRestantesMes = (plantoesMesMeta: number, realizadosMes: number) => Math.max(n(plantoesMesMeta) - n(realizadosMes), 0);
 
-export const countCompletedShiftsInMonth = (shifts: Shift[], month = new Date().getMonth(), year = new Date().getFullYear()) =>
-  shifts.filter((s) => {
-    const d = new Date(s.data);
-    return s.concluido && d.getMonth() === month && d.getFullYear() === year;
-  }).length;
+export const countCompletedShiftsInMonth = (
+  shifts: Shift[],
+  month = new Date().getMonth(),
+  year = new Date().getFullYear(),
+  baseShiftValue = 1
+) =>
+  shifts
+    .filter((s) => {
+      const d = new Date(s.data);
+      return s.concluido && d.getMonth() === month && d.getFullYear() === year;
+    })
+    .reduce((sum, s) => sum + (baseShiftValue > 0 ? n(s.valor) / baseShiftValue : 0), 0);
 
 const receitaLiquidaAno = (shifts: Shift[], year = new Date().getFullYear()) => {
   return money(shifts
