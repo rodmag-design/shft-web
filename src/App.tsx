@@ -611,6 +611,7 @@ function Onboarding() {
 
 function Home() {
   const profile = useAppStore((s) => s.profile);
+  const goals = useAppStore((s) => s.goals);
   const locations = useAppStore((s) => s.locations);
   const shifts = useAppStore((s) => s.shifts);
   const plan = useAppStore((s) => s.plan);
@@ -660,6 +661,31 @@ function Home() {
   const remaining = Math.max(target - completed, 0);
   const remainingInt = Math.ceil(remaining);
   const periodLabel = view === 'mes' ? 'mês' : 'ano';
+  const overdueRecebiveis = shifts.filter((s) => {
+    if (s.status === 'paid' || !s.dataPrevistaPagamento) return false;
+    return new Date(`${s.dataPrevistaPagamento}T23:59:59`).getTime() < Date.now();
+  }).length;
+  const plannedUntilYearEnd = shifts.filter((s) => {
+    const d = new Date(s.data);
+    return s.status === 'planned' && d.getFullYear() === now.getFullYear() && d >= now;
+  }).length;
+  const atualAteAgora = completedYear;
+  const mesesRestantes = Math.max(1, 12 - now.getMonth());
+  const metaEsperadaAteAgora = (plan.plantoesAno / 12) * (12 - mesesRestantes + 1);
+  const riscoMetaMensal = atualAteAgora < metaEsperadaAteAgora * 0.8;
+  const goalMaisAtrasado = (() => {
+    if (goals.length === 0) return null;
+    const valorBase = Math.max(plan.valorLiquidoPlantao, 1);
+    let worst: { nome: string; faltam: number; shifts: number } | null = null;
+    for (const goal of goals) {
+      const target = Math.max(goal.valorAnual - (goal.valorJaTem ?? 0), 0);
+      const faltamShifts = Math.ceil(target / valorBase);
+      if (!worst || faltamShifts > worst.shifts) {
+        worst = { nome: goal.nome, faltam: target, shifts: faltamShifts };
+      }
+    }
+    return worst;
+  })();
 
   return (
     <>
@@ -710,6 +736,40 @@ function Home() {
           <div className="home-v2-mini-card">
             <div className="kpi-label">Realizados</div>
             <div className="kpi-value">{formatPlantaoUnits(completed)}</div>
+          </div>
+        </div>
+
+        <div className="surface-card section stack">
+          <div className="kpi-label">Insights automáticos</div>
+          {riscoMetaMensal ? (
+            <div className="kpi">
+              <div className="kpi-label">Alerta</div>
+              <div className="kpi-value">Meta mensal em risco</div>
+            </div>
+          ) : (
+            <div className="kpi">
+              <div className="kpi-label">Status da meta</div>
+              <div className="kpi-value">Ritmo saudável</div>
+            </div>
+          )}
+          {overdueRecebiveis > 0 && (
+            <div className="kpi">
+              <div className="kpi-label">A receber atrasado</div>
+              <div className="kpi-value">{overdueRecebiveis} plantões</div>
+            </div>
+          )}
+          {goalMaisAtrasado && (
+            <div className="kpi">
+              <div className="kpi-label">Objetivo mais atrasado</div>
+              <div className="kpi-value">{goalMaisAtrasado.nome}</div>
+              <div className="hero-subtitle" style={{ marginTop: 4, fontSize: 14 }}>
+                faltam {goalMaisAtrasado.shifts} plantões-equivalentes
+              </div>
+            </div>
+          )}
+          <div className="kpi">
+            <div className="kpi-label">Plantões planejados</div>
+            <div className="kpi-value">{plannedUntilYearEnd} até dezembro</div>
           </div>
         </div>
 
@@ -1011,9 +1071,18 @@ function Simulacao() {
   const runScenario = useAppStore((s) => s.runScenario);
   const clearSimulation = useAppStore((s) => s.clearSimulation);
   const simulation = useAppStore((s) => s.simulation);
+  const shifts = useAppStore((s) => s.shifts);
+  const plan = useAppStore((s) => s.plan);
   const [value, setValue] = useState('');
   const [menuOpen, setMenuOpen] = useState(false);
   const simulatedValue = Number(value.replace(',', '.')) || 0;
+  const now = new Date();
+  const plannedShifts = shifts.filter((s) => s.status === 'planned' && new Date(s.data) >= now);
+  const plannedCount = plannedShifts.length;
+  const receitaPlanejadaAtual = plannedShifts.reduce((sum, s) => sum + s.valor, 0);
+  const fator = Math.max(plan.valorLiquidoPlantao, 1);
+  const receitaPlanejadaSimulada = Math.round((simulatedValue / fator) * receitaPlanejadaAtual);
+  const ganhoPlanejado = Math.max(receitaPlanejadaSimulada - receitaPlanejadaAtual, 0);
 
   useEffect(() => {
     clearSimulation();
@@ -1066,6 +1135,13 @@ function Simulacao() {
               <div className="sim-result-kpi">
                 <div className="sim-result-kpi-label">Redução mensal</div>
                 <div className="sim-result-kpi-value">{simulation.economiaPlantoesMes} plantões</div>
+              </div>
+              <div className="sim-result-kpi">
+                <div className="sim-result-kpi-label">Impacto no planejado</div>
+                <div className="sim-result-kpi-value">+{formatBRL(ganhoPlanejado)}</div>
+                <div className="hero-subtitle" style={{ marginTop: 4, fontSize: 14 }}>
+                  em {plannedCount} plantões planejados
+                </div>
               </div>
             </div>
           </div>
