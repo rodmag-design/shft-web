@@ -1078,6 +1078,7 @@ function Simulacao() {
 
 function Plantoes() {
   const shifts = useAppStore((s) => s.shifts);
+  const locations = useAppStore((s) => s.locations);
   const plan = useAppStore((s) => s.plan);
   const updateShift = useAppStore((s) => s.updateShift);
   const removeShift = useAppStore((s) => s.removeShift);
@@ -1090,6 +1091,10 @@ function Plantoes() {
   const [selectedMonthMonthly, setSelectedMonthMonthly] = useState(now.getMonth());
   const [typeFilter, setTypeFilter] = useState<'todos' | ShiftType>('todos');
   const [statusFilter, setStatusFilter] = useState<'todos' | 'planned' | 'completed' | 'paid' | 'canceled'>('todos');
+  const [localFilter, setLocalFilter] = useState<'todos' | 'sem_local' | string>('todos');
+  const [periodStart, setPeriodStart] = useState('');
+  const [periodEnd, setPeriodEnd] = useState('');
+  const [groupBy, setGroupBy] = useState<'nenhum' | 'local' | 'status'>('nenhum');
   const [editing, setEditing] = useState<Shift | null>(null);
   const [editDate, setEditDate] = useState('');
   const [editType, setEditType] = useState<ShiftType>('semana');
@@ -1146,9 +1151,20 @@ function Plantoes() {
   }));
   const comparativo = chartMode === 'ano' ? comparativoMensal : comparativoSemanal;
 
-  const filteredTable = [...monthlyShifts]
+  const filteredTable = [...shifts]
+    .filter((s) => {
+      const dateIso = new Date(s.data).toISOString().slice(0, 10);
+      if (periodStart && dateIso < periodStart) return false;
+      if (periodEnd && dateIso > periodEnd) return false;
+      return true;
+    })
     .filter((s) => (typeFilter === 'todos' ? true : s.tipo === typeFilter))
     .filter((s) => (statusFilter === 'todos' ? true : s.status === statusFilter))
+    .filter((s) => {
+      if (localFilter === 'todos') return true;
+      if (localFilter === 'sem_local') return !s.localId;
+      return s.localId === localFilter;
+    })
     .sort((a, b) => new Date(b.data).getTime() - new Date(a.data).getTime());
 
   const totalNoFiltro = filteredTable.length;
@@ -1162,6 +1178,59 @@ function Plantoes() {
     const due = new Date(`${s.dataPrevistaPagamento}T23:59:59`);
     return due.getTime() < Date.now();
   }).length;
+
+  const getLocationName = (localId?: string | null) => {
+    if (!localId) return 'Sem local';
+    return locations.find((location) => location.id === localId)?.nome ?? 'Sem local';
+  };
+
+  const avgPaymentDays = (() => {
+    const paidWithDates = filteredTable.filter((s) => s.status === 'paid' && s.dataPagamento);
+    if (!paidWithDates.length) return 0;
+    const totalDays = paidWithDates.reduce((sum, shift) => {
+      const start = new Date(shift.data);
+      const paid = new Date(`${shift.dataPagamento}T12:00:00`);
+      const days = Math.max(0, Math.round((paid.getTime() - start.getTime()) / (1000 * 60 * 60 * 24)));
+      return sum + days;
+    }, 0);
+    return Math.round(totalDays / paidWithDates.length);
+  })();
+
+  const ticketMedioPorLocal = useMemo(() => {
+    const byLocal = new Map<string, { total: number; count: number }>();
+    filteredTable.forEach((shift) => {
+      const key = getLocationName(shift.localId);
+      const prev = byLocal.get(key) ?? { total: 0, count: 0 };
+      prev.total += shift.valor;
+      prev.count += 1;
+      byLocal.set(key, prev);
+    });
+    return [...byLocal.entries()]
+      .map(([local, data]) => ({
+        local,
+        ticket: data.count > 0 ? data.total / data.count : 0,
+        count: data.count
+      }))
+      .sort((a, b) => b.ticket - a.ticket);
+  }, [filteredTable, locations]);
+
+  const groupedRows = useMemo(() => {
+    if (groupBy === 'nenhum') return [{ label: 'Todos os plantões', rows: filteredTable }];
+    const grouped = new Map<string, Shift[]>();
+    filteredTable.forEach((shift) => {
+      const key = groupBy === 'local'
+        ? getLocationName(shift.localId)
+        : (shift.status === 'paid'
+          ? 'Pago'
+          : shift.status === 'planned'
+            ? 'Planejado'
+            : shift.status === 'canceled'
+              ? 'Cancelado'
+              : 'Realizado');
+      grouped.set(key, [...(grouped.get(key) ?? []), shift]);
+    });
+    return [...grouped.entries()].map(([label, rows]) => ({ label, rows }));
+  }, [filteredTable, groupBy, locations]);
 
   const openEdit = (shift: Shift) => {
     setEditing(shift);
@@ -1284,6 +1353,17 @@ function Plantoes() {
 
         <div className="surface-card section stack">
           <div className="plantoes-filter-row">
+            <input className="input" type="date" value={periodStart} onChange={(e) => setPeriodStart(e.target.value)} />
+            <input className="input" type="date" value={periodEnd} onChange={(e) => setPeriodEnd(e.target.value)} />
+          </div>
+          <div className="plantoes-filter-row">
+            <select className="select" value={localFilter} onChange={(e) => setLocalFilter(e.target.value)}>
+              <option value="todos">Todos os locais</option>
+              <option value="sem_local">Sem local</option>
+              {locations.map((location) => (
+                <option key={location.id} value={location.id}>{location.nome}</option>
+              ))}
+            </select>
             <select className="select" value={typeFilter} onChange={(e) => setTypeFilter(e.target.value as 'todos' | ShiftType)}>
               <option value="todos">Todos os tipos</option>
               <option value="semana">Normal</option>
@@ -1299,37 +1379,69 @@ function Plantoes() {
               <option value="canceled">Cancelado</option>
             </select>
           </div>
+          <div className="plantoes-filter-row">
+            <select className="select" value={groupBy} onChange={(e) => setGroupBy(e.target.value as 'nenhum' | 'local' | 'status')}>
+              <option value="nenhum">Sem agrupamento</option>
+              <option value="local">Agrupar por local</option>
+              <option value="status">Agrupar por status</option>
+            </select>
+            <div className="kpi">
+              <div className="kpi-label">Prazo médio real de pagamento</div>
+              <div className="kpi-value">{avgPaymentDays} dias</div>
+            </div>
+          </div>
+
+          {ticketMedioPorLocal.length > 0 && (
+            <div className="surface-card">
+              <div className="kpi-label">Ticket médio por local</div>
+              <div className="compare-list">
+                {ticketMedioPorLocal.map((item) => (
+                  <div key={item.local} className="compare-row">
+                    <div className="compare-month">{item.local}</div>
+                    <div className="compare-text">{formatBRL(item.ticket)} ({item.count})</div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
 
           <div className="shifts-table">
             <div className="shifts-row shifts-head">
               <div>Data</div>
+              <div>Local</div>
               <div>Tipo</div>
               <div>Status</div>
               <div>Valor</div>
               <div>Ações</div>
             </div>
             {filteredTable.length === 0 && <div className="shifts-empty">Nenhum plantão no filtro selecionado.</div>}
-            {filteredTable.map((shift) => (
-              <div key={shift.id} className="shifts-row">
-                <div>{new Date(shift.data).toLocaleDateString('pt-BR')}</div>
-                <div>{shift.tipo === 'semana' ? 'Normal' : shift.tipo === 'final_de_semana' ? 'Final de semana' : shift.tipo === 'noturno' ? 'Noturno' : 'Extra'}</div>
-                <div>
-                  {shift.status === 'paid'
-                    ? 'Pago'
-                    : shift.status === 'planned'
-                      ? 'Planejado'
-                      : shift.status === 'canceled'
-                        ? 'Cancelado'
-                        : 'Realizado'}
-                </div>
-                <div>{formatBRL(shift.valor)}</div>
-                <div className="row-actions">
-                  {shift.status !== 'paid' && (
-                    <button className="row-link" onClick={() => markAsPaid(shift)}>Marcar pago</button>
-                  )}
-                  <button className="row-link" onClick={() => openEdit(shift)}>Editar</button>
-                  <button className="row-link danger" onClick={() => removeShift(shift.id)}>Excluir</button>
-                </div>
+            {groupedRows.map((group) => (
+              <div key={group.label}>
+                {groupBy !== 'nenhum' && <div className="kpi-label" style={{ marginTop: 10 }}>{group.label}</div>}
+                {group.rows.map((shift) => (
+                  <div key={shift.id} className="shifts-row">
+                    <div>{new Date(shift.data).toLocaleDateString('pt-BR')}</div>
+                    <div>{getLocationName(shift.localId)}</div>
+                    <div>{shift.tipo === 'semana' ? 'Normal' : shift.tipo === 'final_de_semana' ? 'Final de semana' : shift.tipo === 'noturno' ? 'Noturno' : 'Extra'}</div>
+                    <div>
+                      {shift.status === 'paid'
+                        ? 'Pago'
+                        : shift.status === 'planned'
+                          ? 'Planejado'
+                          : shift.status === 'canceled'
+                            ? 'Cancelado'
+                            : 'Realizado'}
+                    </div>
+                    <div>{formatBRL(shift.valor)}</div>
+                    <div className="row-actions">
+                      {shift.status !== 'paid' && (
+                        <button className="row-link" onClick={() => markAsPaid(shift)}>Marcar pago</button>
+                      )}
+                      <button className="row-link" onClick={() => openEdit(shift)}>Editar</button>
+                      <button className="row-link danger" onClick={() => removeShift(shift.id)}>Excluir</button>
+                    </div>
+                  </div>
+                ))}
               </div>
             ))}
           </div>
