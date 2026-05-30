@@ -68,7 +68,7 @@ function AppMenu({ open, onClose }: { open: boolean; onClose: () => void }) {
   const tab = useAppStore((s) => s.tab);
   const setTab = useAppStore((s) => s.setTab);
 
-  const go = (target: 'home' | 'metas' | 'simulacao' | 'plantoes' | 'agenda' | 'locais' | 'perfil') => {
+  const go = (target: 'home' | 'metas' | 'simulacao' | 'plantoes' | 'pagamentos' | 'agenda' | 'locais' | 'perfil') => {
     setTab(target);
     onClose();
   };
@@ -82,6 +82,7 @@ function AppMenu({ open, onClose }: { open: boolean; onClose: () => void }) {
           <button className={`menu-link ${tab === 'home' ? 'active' : ''}`} onClick={() => go('home')}>Home</button>
           <button className={`menu-link ${tab === 'metas' ? 'active' : ''}`} onClick={() => go('metas')}>Objetivos</button>
           <button className={`menu-link ${tab === 'plantoes' ? 'active' : ''}`} onClick={() => go('plantoes')}>Plantões</button>
+          <button className={`menu-link ${tab === 'pagamentos' ? 'active' : ''}`} onClick={() => go('pagamentos')}>Pagamentos</button>
           <button className={`menu-link ${tab === 'agenda' ? 'active' : ''}`} onClick={() => go('agenda')}>Agenda</button>
           <button className={`menu-link ${tab === 'locais' ? 'active' : ''}`} onClick={() => go('locais')}>Locais</button>
           <button className={`menu-link ${tab === 'simulacao' ? 'active' : ''}`} onClick={() => go('simulacao')}>Simulador</button>
@@ -1732,6 +1733,126 @@ function Plantoes() {
   );
 }
 
+function Pagamentos() {
+  const shifts = useAppStore((s) => s.shifts);
+  const updateShift = useAppStore((s) => s.updateShift);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [cursorDate, setCursorDate] = useState(new Date());
+  const [mode, setMode] = useState<'realizados' | 'pagamentos'>('realizados');
+
+  const year = cursorDate.getFullYear();
+  const month = cursorDate.getMonth();
+  const monthLabel = new Intl.DateTimeFormat('pt-BR', { month: 'long', year: 'numeric' }).format(cursorDate);
+
+  const toDateOnly = (date: Date) => new Date(date.getFullYear(), date.getMonth(), date.getDate());
+  const monthStart = new Date(year, month, 1);
+  const monthEnd = new Date(year, month + 1, 0);
+  const inMonth = (d: Date) => {
+    const target = toDateOnly(d).getTime();
+    return target >= monthStart.getTime() && target <= monthEnd.getTime();
+  };
+
+  const shiftsInView = shifts
+    .filter((shift) => {
+      if (mode === 'realizados') return inMonth(new Date(shift.data));
+      if (shift.status === 'paid' && shift.dataPagamento) return inMonth(new Date(`${shift.dataPagamento}T12:00:00`));
+      if (shift.dataPrevistaPagamento) return inMonth(new Date(`${shift.dataPrevistaPagamento}T12:00:00`));
+      return false;
+    })
+    .sort((a, b) => new Date(a.data).getTime() - new Date(b.data).getTime());
+
+  const totalRecebido = shiftsInView
+    .filter((shift) => shift.status === 'paid')
+    .reduce((sum, shift) => sum + shift.valor, 0);
+  const totalAReceber = shiftsInView
+    .filter((shift) => shift.status !== 'paid' && shift.status !== 'canceled')
+    .reduce((sum, shift) => sum + shift.valor, 0);
+  const overdueCount = shiftsInView.filter((shift) => {
+    if (shift.status === 'paid' || shift.status === 'canceled' || !shift.dataPrevistaPagamento) return false;
+    return new Date(`${shift.dataPrevistaPagamento}T23:59:59`).getTime() < Date.now();
+  }).length;
+
+  const shiftStatusLabel = (status: Shift['status']) =>
+    status === 'paid' ? 'Pago' : status === 'planned' ? 'Planejado' : status === 'canceled' ? 'Cancelado' : 'Realizado';
+
+  const markAsPaid = async (shift: Shift) => {
+    if (shift.status === 'paid') return;
+    await updateShift(shift.id, {
+      status: 'paid',
+      concluido: true,
+      dataPagamento: new Date().toISOString().slice(0, 10)
+    });
+  };
+
+  return (
+    <>
+      <div className="screen content-screen">
+        <div className="home-top">
+          <div>
+            <h1 className="display">Pagamentos</h1>
+            <p className="hero-subtitle">Controle de recebido e a receber por mês.</p>
+          </div>
+          <button className="home-menu" type="button" aria-label="Abrir menu" onClick={() => setMenuOpen(true)}>
+            <span />
+            <span />
+            <span />
+          </button>
+        </div>
+
+        <div className="surface-card section stack">
+          <div className="plantoes-head-row">
+            <div className="plantoes-toggle">
+              <button className={`btn-chip ${mode === 'realizados' ? 'active' : ''}`} onClick={() => setMode('realizados')}>Realizados</button>
+              <button className={`btn-chip ${mode === 'pagamentos' ? 'active' : ''}`} onClick={() => setMode('pagamentos')}>Pagamentos</button>
+            </div>
+            <div className="plantoes-period-row">
+              <button className="btn-chip" onClick={() => setCursorDate(new Date(year, month - 1, 1))}>‹</button>
+              <div className="kpi-label" style={{ textTransform: 'capitalize' }}>{monthLabel}</div>
+              <button className="btn-chip" onClick={() => setCursorDate(new Date(year, month + 1, 1))}>›</button>
+            </div>
+          </div>
+
+          <div className="plantoes-summary">
+            <div className="kpi"><div className="kpi-label">Recebido</div><div className="kpi-value">{formatBRL(totalRecebido)}</div></div>
+            <div className="kpi"><div className="kpi-label">A receber</div><div className="kpi-value">{formatBRL(totalAReceber)}</div></div>
+            <div className="kpi"><div className="kpi-label">Atrasados</div><div className="kpi-value">{overdueCount}</div></div>
+            <div className="kpi"><div className="kpi-label">Total de plantões</div><div className="kpi-value">{shiftsInView.length}</div></div>
+          </div>
+        </div>
+
+        <div className="surface-card section stack">
+          <div className="shifts-table">
+            <div className="shifts-row shifts-head">
+              <div>Data</div>
+              <div>Tipo</div>
+              <div>Status</div>
+              <div>Valor</div>
+              <div>Previsto</div>
+              <div>Ações</div>
+            </div>
+            {shiftsInView.length === 0 && <div className="shifts-empty">Nenhum registro neste mês.</div>}
+            {shiftsInView.map((shift) => (
+              <div key={shift.id} className="shifts-row">
+                <div>{new Date(shift.data).toLocaleDateString('pt-BR')}</div>
+                <div>{shift.tipo === 'semana' ? 'Normal' : shift.tipo === 'final_de_semana' ? 'Final de semana' : shift.tipo === 'noturno' ? 'Noturno' : 'Extra'}</div>
+                <div>{shiftStatusLabel(shift.status)}</div>
+                <div>{formatBRL(shift.valor)}</div>
+                <div>{shift.dataPrevistaPagamento ? new Date(`${shift.dataPrevistaPagamento}T12:00:00`).toLocaleDateString('pt-BR') : '-'}</div>
+                <div className="row-actions">
+                  {shift.status !== 'paid' && shift.status !== 'canceled' && (
+                    <button className="row-link" onClick={() => void markAsPaid(shift)}>Marcar pago</button>
+                  )}
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+      <AppMenu open={menuOpen} onClose={() => setMenuOpen(false)} />
+    </>
+  );
+}
+
 function Agenda() {
   const shifts = useAppStore((s) => s.shifts);
   const addShift = useAppStore((s) => s.addShift);
@@ -2504,11 +2625,13 @@ export function App() {
               ? <Simulacao />
               : tab === 'plantoes'
                 ? <Plantoes />
-                : tab === 'agenda'
-                  ? <Agenda />
-                : tab === 'locais'
-                  ? <Locais />
-                  : <Perfil />}
+                : tab === 'pagamentos'
+                  ? <Pagamentos />
+                  : tab === 'agenda'
+                    ? <Agenda />
+                    : tab === 'locais'
+                      ? <Locais />
+                      : <Perfil />}
     </div>
   );
 }

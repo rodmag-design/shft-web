@@ -14,7 +14,7 @@ interface AddShiftInput {
   localId?: string | null;
   status?: ShiftStatus;
 }
-type Tab = 'home' | 'metas' | 'simulacao' | 'plantoes' | 'agenda' | 'locais' | 'perfil';
+type Tab = 'home' | 'metas' | 'simulacao' | 'plantoes' | 'pagamentos' | 'agenda' | 'locais' | 'perfil';
 
 interface AppState {
   isHydratedFromCloud: boolean;
