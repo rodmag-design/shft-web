@@ -2047,6 +2047,10 @@ function Perfil() {
   const addGoal = useAppStore((s) => s.addGoal);
   const updateGoal = useAppStore((s) => s.updateGoal);
   const removeGoal = useAppStore((s) => s.removeGoal);
+  const addShift = useAppStore((s) => s.addShift);
+  const updateShift = useAppStore((s) => s.updateShift);
+  const removeShift = useAppStore((s) => s.removeShift);
+  const locations = useAppStore((s) => s.locations);
   const hydrateFromSupabase = useAppStore((s) => s.hydrateFromSupabase);
   const [menuOpen, setMenuOpen] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
@@ -2146,7 +2150,7 @@ function Perfil() {
       const raw = await response.json();
       let plan = normalizeAssistantPlan(raw);
       if (plan.actions.length === 0) {
-        const local = buildLocalAssistantPlan(userMessage, goals);
+        const local = buildLocalAssistantPlan(userMessage, goals, shifts, locations);
         if (local) plan = local;
       }
       setAssistantPlan(plan);
@@ -2175,6 +2179,71 @@ function Perfil() {
           await updateGoal(action.goalId, action.changes);
         } else if (action.type === 'remove_goal') {
           await removeGoal(action.goalId);
+        } else if (action.type === 'add_shift') {
+          await addShift({
+            data: action.shift.data,
+            tipo: action.shift.tipo,
+            status: action.shift.status,
+            modalidade: action.shift.modalidade,
+            horas: action.shift.horas,
+            localId: action.shift.localId
+          });
+        } else if (action.type === 'mark_paid_batch') {
+          const targets = shifts.filter((s) => {
+            if (action.filters.status && s.status !== action.filters.status) return false;
+            if (action.filters.localId !== undefined && s.localId !== action.filters.localId) return false;
+            const d = new Date(s.data);
+            if (action.filters.month && d.getMonth() + 1 !== action.filters.month) return false;
+            if (action.filters.year && d.getFullYear() !== action.filters.year) return false;
+            return true;
+          });
+          for (const shift of targets) {
+            await updateShift(shift.id, {
+              status: 'paid',
+              concluido: true,
+              dataPagamento: new Date().toISOString().slice(0, 10)
+            });
+          }
+        } else if (action.type === 'update_shift_status_batch') {
+          const targets = shifts.filter((s) => {
+            if (action.filters.status && s.status !== action.filters.status) return false;
+            if (action.filters.localId !== undefined && s.localId !== action.filters.localId) return false;
+            const d = new Date(s.data);
+            if (action.filters.month && d.getMonth() + 1 !== action.filters.month) return false;
+            if (action.filters.year && d.getFullYear() !== action.filters.year) return false;
+            return true;
+          });
+          for (const shift of targets) {
+            await updateShift(shift.id, {
+              status: action.toStatus,
+              concluido: action.toStatus === 'completed' || action.toStatus === 'paid',
+              dataPagamento: action.toStatus === 'paid' ? new Date().toISOString().slice(0, 10) : shift.dataPagamento ?? null
+            });
+          }
+        } else if (action.type === 'update_shift_value_batch') {
+          const targets = shifts.filter((s) => {
+            if (action.filters.status && s.status !== action.filters.status) return false;
+            if (action.filters.localId !== undefined && s.localId !== action.filters.localId) return false;
+            const d = new Date(s.data);
+            if (action.filters.month && d.getMonth() + 1 !== action.filters.month) return false;
+            if (action.filters.year && d.getFullYear() !== action.filters.year) return false;
+            return true;
+          });
+          for (const shift of targets) {
+            await updateShift(shift.id, { valor: Math.round(action.valor) });
+          }
+        } else if (action.type === 'remove_shift_batch') {
+          const targets = shifts.filter((s) => {
+            if (action.filters.status && s.status !== action.filters.status) return false;
+            if (action.filters.localId !== undefined && s.localId !== action.filters.localId) return false;
+            const d = new Date(s.data);
+            if (action.filters.month && d.getMonth() + 1 !== action.filters.month) return false;
+            if (action.filters.year && d.getFullYear() !== action.filters.year) return false;
+            return true;
+          });
+          for (const shift of targets) {
+            await removeShift(shift.id);
+          }
         }
       }
       await hydrateFromSupabase();

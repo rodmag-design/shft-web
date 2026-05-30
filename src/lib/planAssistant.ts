@@ -1,10 +1,15 @@
-import type { Goal, GoalCategory, UserProfile } from '../types/domain';
+import type { Goal, GoalCategory, Location, Shift, ShiftStatus, ShiftType, UserProfile } from '../types/domain';
 
 export type AssistantAction =
   | { type: 'update_profile'; changes: Partial<Pick<UserProfile, 'nome' | 'valorPlantao' | 'adicionalNoturno' | 'adicionalFinalSemana' | 'custoFixoMensal'>> }
   | { type: 'add_goal'; goal: { nome: string; valorAnual: number; categoria: GoalCategory; valorJaTem?: number } }
   | { type: 'update_goal'; goalId: string; changes: Partial<Pick<Goal, 'nome' | 'valorAnual' | 'categoria' | 'valorJaTem'>> }
-  | { type: 'remove_goal'; goalId: string };
+  | { type: 'remove_goal'; goalId: string }
+  | { type: 'add_shift'; shift: { data: string; tipo: ShiftType; status: ShiftStatus; modalidade: 'plantao' | 'meio_plantao' | 'horas'; horas?: number; localId?: string | null } }
+  | { type: 'mark_paid_batch'; filters: { status?: ShiftStatus; month?: number; year?: number; localId?: string | null } }
+  | { type: 'update_shift_status_batch'; filters: { status?: ShiftStatus; month?: number; year?: number; localId?: string | null }; toStatus: ShiftStatus }
+  | { type: 'update_shift_value_batch'; filters: { status?: ShiftStatus; month?: number; year?: number; localId?: string | null }; valor: number }
+  | { type: 'remove_shift_batch'; filters: { status?: ShiftStatus; month?: number; year?: number; localId?: string | null } };
 
 export type AssistantPlan = {
   summary: string;
@@ -12,6 +17,8 @@ export type AssistantPlan = {
   needs_clarification: boolean;
   clarification_question: string | null;
 };
+
+type ShiftFilters = { status?: ShiftStatus; month?: number; year?: number; localId?: string | null };
 
 const normalizeName = (name: string) =>
   (name || '')
@@ -29,6 +36,85 @@ const numberFromText = (text: string) => {
   if (values.length === 0) return null;
   return Math.max(...values);
 };
+
+const parseDateFromMessage = (text: string): string | null => {
+  const dmy = text.match(/(\d{2})\/(\d{2})\/(\d{4})/);
+  if (dmy) return `${dmy[3]}-${dmy[2]}-${dmy[1]}T12:00:00.000Z`;
+  const ymd = text.match(/(\d{4})-(\d{2})-(\d{2})/);
+  if (ymd) return `${ymd[1]}-${ymd[2]}-${ymd[3]}T12:00:00.000Z`;
+  const n = normalizeName(text);
+  const now = new Date();
+  if (n.includes('amanha')) {
+    const d = new Date(now);
+    d.setDate(now.getDate() + 1);
+    return new Date(d.getFullYear(), d.getMonth(), d.getDate(), 12).toISOString();
+  }
+  if (n.includes('ontem')) {
+    const d = new Date(now);
+    d.setDate(now.getDate() - 1);
+    return new Date(d.getFullYear(), d.getMonth(), d.getDate(), 12).toISOString();
+  }
+  if (n.includes('hoje')) {
+    return new Date(now.getFullYear(), now.getMonth(), now.getDate(), 12).toISOString();
+  }
+  return null;
+};
+
+const monthFromText = (text: string): number | undefined => {
+  const n = normalizeName(text);
+  const months = ['janeiro', 'fevereiro', 'marco', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
+  const index = months.findIndex((m) => n.includes(m));
+  if (index >= 0) return index + 1;
+  const mm = n.match(/\b(0?[1-9]|1[0-2])\/\d{4}\b/);
+  if (mm) return Number(mm[1]);
+  return undefined;
+};
+
+const yearFromText = (text: string): number | undefined => {
+  const y = text.match(/\b(20\d{2})\b/);
+  return y ? Number(y[1]) : undefined;
+};
+
+const typeFromText = (text: string): ShiftType => {
+  const n = normalizeName(text);
+  if (n.includes('noturno')) return 'noturno';
+  if (n.includes('final') || n.includes('fds')) return 'final_de_semana';
+  if (n.includes('extra')) return 'extra';
+  return 'semana';
+};
+
+const statusFromText = (text: string): ShiftStatus | undefined => {
+  const n = normalizeName(text);
+  if (n.includes('planejado')) return 'planned';
+  if (n.includes('realizado') || n.includes('concluido')) return 'completed';
+  if (n.includes('pago')) return 'paid';
+  if (n.includes('cancelado')) return 'canceled';
+  return undefined;
+};
+
+const resolveLocalIdFromText = (text: string, locations: Location[]): string | null | undefined => {
+  const n = normalizeName(text);
+  if (n.includes('sem local')) return null;
+  const hit = locations.find((l) => n.includes(normalizeName(l.nome)));
+  return hit?.id;
+};
+
+const buildFilters = (text: string, locations: Location[]): ShiftFilters => ({
+  status: statusFromText(text),
+  month: monthFromText(text),
+  year: yearFromText(text),
+  localId: resolveLocalIdFromText(text, locations)
+});
+
+const countByFilters = (shifts: Shift[], filters: ShiftFilters) =>
+  shifts.filter((s) => {
+    if (filters.status && s.status !== filters.status) return false;
+    if (filters.localId !== undefined && s.localId !== filters.localId) return false;
+    const d = new Date(s.data);
+    if (filters.month && d.getMonth() + 1 !== filters.month) return false;
+    if (filters.year && d.getFullYear() !== filters.year) return false;
+    return true;
+  }).length;
 
 const categoryFromGoalName = (name: string): GoalCategory => {
   const n = normalizeName(name);
@@ -51,7 +137,7 @@ const inferGoalNameFromMessage = (message: string): string | null => {
   return null;
 };
 
-export function buildLocalAssistantPlan(message: string, goals: Goal[]): AssistantPlan | null {
+export function buildLocalAssistantPlan(message: string, goals: Goal[], shifts: Shift[], locations: Location[]): AssistantPlan | null {
   const text = normalizeName(message);
   const actions: AssistantAction[] = [];
 
@@ -60,6 +146,55 @@ export function buildLocalAssistantPlan(message: string, goals: Goal[]): Assista
     if (value && value > 0) {
       actions.push({ type: 'update_profile', changes: { valorPlantao: value } });
     }
+  }
+
+  const wantsAddShift = /adicionar|incluir|criar|registrar/.test(text) && /plantao|plantoes/.test(text);
+  if (wantsAddShift) {
+    const modalidade = text.includes('1/2') || text.includes('meio plantao') ? 'meio_plantao' : (text.includes('hora') ? 'horas' : 'plantao');
+    const horas = modalidade === 'horas' ? (numberFromText(message) ?? 0) : undefined;
+    const shiftDate = parseDateFromMessage(message) ?? new Date().toISOString();
+    actions.push({
+      type: 'add_shift',
+      shift: {
+        data: shiftDate,
+        tipo: typeFromText(message),
+        status: statusFromText(message) ?? 'planned',
+        modalidade,
+        horas: modalidade === 'horas' ? Math.max(horas ?? 0, 1) : undefined,
+        localId: resolveLocalIdFromText(message, locations)
+      }
+    });
+  }
+
+  const wantsMarkPaid = /marcar|mudar/.test(text) && /pago|pagos/.test(text) && /plantao|plantoes/.test(text);
+  if (wantsMarkPaid) {
+    const filters = buildFilters(message, locations);
+    if (!filters.status) filters.status = 'completed';
+    actions.push({ type: 'mark_paid_batch', filters });
+  }
+
+  const wantsUpdateStatus = /mudar status|alterar status|status/.test(text) && /plantao|plantoes/.test(text);
+  if (wantsUpdateStatus && !wantsMarkPaid) {
+    const toStatus = statusFromText(message);
+    if (toStatus) {
+      const filters = buildFilters(message, locations);
+      actions.push({ type: 'update_shift_status_batch', filters, toStatus });
+    }
+  }
+
+  const wantsUpdateValue = /mudar valor|alterar valor|ajustar valor/.test(text) && /plantao|plantoes/.test(text);
+  if (wantsUpdateValue) {
+    const value = numberFromText(message);
+    if (value && value > 0) {
+      const filters = buildFilters(message, locations);
+      actions.push({ type: 'update_shift_value_batch', filters, valor: value });
+    }
+  }
+
+  const wantsRemoveShift = /remover|excluir|apagar/.test(text) && /plantao|plantoes/.test(text);
+  if (wantsRemoveShift) {
+    const filters = buildFilters(message, locations);
+    actions.push({ type: 'remove_shift_batch', filters });
   }
 
   if (text.includes('custo fixo') || text.includes('despesa fixa')) {
@@ -97,8 +232,20 @@ export function buildLocalAssistantPlan(message: string, goals: Goal[]): Assista
   }
 
   if (actions.length === 0) return null;
+  const previewParts = actions.map((action) => {
+    if (action.type === 'add_shift') return '1 novo plantão será criado';
+    if (action.type === 'mark_paid_batch') return `${countByFilters(shifts, action.filters)} plantão(ões) serão marcados como pago`;
+    if (action.type === 'update_shift_status_batch') return `${countByFilters(shifts, action.filters)} plantão(ões) terão status alterado`;
+    if (action.type === 'update_shift_value_batch') return `${countByFilters(shifts, action.filters)} plantão(ões) terão valor alterado`;
+    if (action.type === 'remove_shift_batch') return `${countByFilters(shifts, action.filters)} plantão(ões) serão removidos`;
+    if (action.type === 'add_goal') return `Meta "${action.goal.nome}" será adicionada`;
+    if (action.type === 'remove_goal') return 'Uma meta será removida';
+    if (action.type === 'update_goal') return 'Uma meta será atualizada';
+    if (action.type === 'update_profile') return 'Seu perfil será atualizado';
+    return 'Ajuste preparado';
+  });
   return {
-    summary: 'Preparei os ajustes solicitados. Revise e confirme para aplicar.',
+    summary: `Prévia: ${previewParts.join(' · ')}`,
     actions,
     needs_clarification: false,
     clarification_question: null
@@ -166,6 +313,47 @@ export function normalizeAssistantPlan(raw: unknown): AssistantPlan {
     }
     if (action.type === 'remove_goal' && typeof action.goalId === 'string') {
       actions.push({ type: 'remove_goal', goalId: action.goalId });
+      continue;
+    }
+    if (action.type === 'add_shift' && action.shift && typeof action.shift === 'object') {
+      const s = action.shift as Record<string, unknown>;
+      const status: ShiftStatus = typeof s.status === 'string' && ['planned', 'completed', 'paid', 'canceled'].includes(s.status)
+        ? (s.status as ShiftStatus)
+        : 'planned';
+      const tipo: ShiftType = typeof s.tipo === 'string' && ['semana', 'final_de_semana', 'noturno', 'extra'].includes(s.tipo)
+        ? (s.tipo as ShiftType)
+        : 'semana';
+      const modalidade = typeof s.modalidade === 'string' && ['plantao', 'meio_plantao', 'horas'].includes(s.modalidade)
+        ? (s.modalidade as 'plantao' | 'meio_plantao' | 'horas')
+        : 'plantao';
+      if (typeof s.data !== 'string') continue;
+      actions.push({
+        type: 'add_shift',
+        shift: {
+          data: s.data,
+          tipo,
+          status,
+          modalidade,
+          horas: typeof s.horas === 'number' ? Math.max(s.horas, 0) : undefined,
+          localId: typeof s.localId === 'string' ? s.localId : null
+        }
+      });
+      continue;
+    }
+    if (action.type === 'mark_paid_batch' && action.filters && typeof action.filters === 'object') {
+      actions.push({ type: 'mark_paid_batch', filters: action.filters as ShiftFilters });
+      continue;
+    }
+    if (action.type === 'update_shift_status_batch' && action.filters && typeof action.filters === 'object' && typeof action.toStatus === 'string') {
+      actions.push({ type: 'update_shift_status_batch', filters: action.filters as ShiftFilters, toStatus: action.toStatus as ShiftStatus });
+      continue;
+    }
+    if (action.type === 'update_shift_value_batch' && action.filters && typeof action.filters === 'object' && typeof action.valor === 'number') {
+      actions.push({ type: 'update_shift_value_batch', filters: action.filters as ShiftFilters, valor: Math.max(0, action.valor) });
+      continue;
+    }
+    if (action.type === 'remove_shift_batch' && action.filters && typeof action.filters === 'object') {
+      actions.push({ type: 'remove_shift_batch', filters: action.filters as ShiftFilters });
     }
   }
 
