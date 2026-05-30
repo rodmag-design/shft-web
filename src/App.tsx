@@ -1082,6 +1082,7 @@ function Plantoes() {
   const plan = useAppStore((s) => s.plan);
   const updateShift = useAppStore((s) => s.updateShift);
   const removeShift = useAppStore((s) => s.removeShift);
+  const hydrateFromSupabase = useAppStore((s) => s.hydrateFromSupabase);
   const profile = useAppStore((s) => s.profile);
   const [menuOpen, setMenuOpen] = useState(false);
   const [chartMode, setChartMode] = useState<'ano' | 'mes'>('ano');
@@ -1099,6 +1100,14 @@ function Plantoes() {
   const [editDate, setEditDate] = useState('');
   const [editType, setEditType] = useState<ShiftType>('semana');
   const [editValue, setEditValue] = useState('');
+  const [csvRows, setCsvRows] = useState<Record<string, string>[]>([]);
+  const [csvHeaders, setCsvHeaders] = useState<string[]>([]);
+  const [mappingDate, setMappingDate] = useState('data');
+  const [mappingType, setMappingType] = useState('tipo');
+  const [mappingValue, setMappingValue] = useState('valor');
+  const [mappingStatus, setMappingStatus] = useState('status');
+  const [csvFeedback, setCsvFeedback] = useState('');
+  const [isImporting, setIsImporting] = useState(false);
 
   const completedShifts = shifts.filter((s) => s.concluido);
   const monthShort = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
@@ -1263,6 +1272,125 @@ function Plantoes() {
     setEditValue(String(base + extra));
   };
 
+  const normalizeType = (raw: string): ShiftType => {
+    const v = raw.trim().toLowerCase();
+    if (v.includes('noturno')) return 'noturno';
+    if (v.includes('final') || v.includes('fds') || v.includes('fim')) return 'final_de_semana';
+    if (v.includes('extra')) return 'extra';
+    return 'semana';
+  };
+
+  const normalizeStatus = (raw: string): 'planned' | 'completed' | 'paid' | 'canceled' => {
+    const v = raw.trim().toLowerCase();
+    if (v.includes('plan')) return 'planned';
+    if (v.includes('pag') || v.includes('paid')) return 'paid';
+    if (v.includes('cancel')) return 'canceled';
+    return 'completed';
+  };
+
+  const parseDate = (raw: string) => {
+    const v = raw.trim();
+    if (!v) return null;
+    if (/^\d{4}-\d{2}-\d{2}$/.test(v)) return `${v}T12:00:00.000Z`;
+    if (/^\d{2}\/\d{2}\/\d{4}$/.test(v)) {
+      const [d, m, y] = v.split('/');
+      return `${y}-${m}-${d}T12:00:00.000Z`;
+    }
+    const parsed = new Date(v);
+    if (Number.isNaN(parsed.getTime())) return null;
+    return new Date(parsed.getFullYear(), parsed.getMonth(), parsed.getDate(), 12).toISOString();
+  };
+
+  const parseNumber = (raw: string) => {
+    const v = raw.replace(/\s/g, '').replace(/\./g, '').replace(',', '.').replace(/[^\d.-]/g, '');
+    const n = Number(v);
+    return Number.isFinite(n) ? n : NaN;
+  };
+
+  const onCsvFile = async (file: File) => {
+    const content = await file.text();
+    const lines = content.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+    if (lines.length < 2) {
+      setCsvFeedback('CSV vazio ou inválido.');
+      setCsvRows([]);
+      setCsvHeaders([]);
+      return;
+    }
+    const delimiter = lines[0].includes(';') ? ';' : ',';
+    const headers = lines[0].split(delimiter).map((h) => h.trim());
+    const rows = lines.slice(1).map((line) => {
+      const values = line.split(delimiter);
+      const row: Record<string, string> = {};
+      headers.forEach((h, i) => {
+        row[h] = (values[i] ?? '').trim();
+      });
+      return row;
+    });
+    setCsvHeaders(headers);
+    setCsvRows(rows);
+    setCsvFeedback(`${rows.length} linhas carregadas para pré-visualização.`);
+
+    const lower = headers.map((h) => h.toLowerCase());
+    const pick = (candidates: string[], fallback: string) => headers[lower.findIndex((h) => candidates.some((c) => h.includes(c)))] ?? fallback;
+    setMappingDate(pick(['data', 'date'], headers[0] ?? ''));
+    setMappingType(pick(['tipo', 'type'], headers[1] ?? ''));
+    setMappingValue(pick(['valor', 'value', 'preco', 'price'], headers[2] ?? ''));
+    setMappingStatus(pick(['status', 'situa', 'estado'], headers[3] ?? headers[0] ?? ''));
+  };
+
+  const importCsv = async () => {
+    if (!csvRows.length) return;
+    setIsImporting(true);
+    try {
+      let success = 0;
+      let errors = 0;
+      for (const row of csvRows) {
+        const iso = parseDate(row[mappingDate] ?? '');
+        const value = parseNumber(row[mappingValue] ?? '');
+        if (!iso || Number.isNaN(value)) {
+          errors += 1;
+          continue;
+        }
+        const tipo = normalizeType(row[mappingType] ?? '');
+        const status = normalizeStatus(row[mappingStatus] ?? '');
+        await shiftsRepository.createShift({
+          shift_date: iso.slice(0, 10),
+          shift_type: tipo,
+          shift_status: status,
+          modality: 'plantao',
+          hours: null,
+          location_id: null,
+          payment_due_date: null,
+          paid_at: status === 'paid' ? new Date().toISOString().slice(0, 10) : null,
+          gross_value: Math.round(value),
+          net_value: Math.round(value),
+          is_completed: status === 'completed' || status === 'paid',
+          source: 'import',
+          notes: null
+        });
+        success += 1;
+      }
+      await hydrateFromSupabase();
+      setCsvFeedback(`Importação concluída: ${success} sucesso(s), ${errors} erro(s).`);
+    } catch (error) {
+      console.error(error);
+      setCsvFeedback('Erro na importação. Verifique o formato do CSV.');
+    } finally {
+      setIsImporting(false);
+    }
+  };
+
+  const downloadTemplate = () => {
+    const csv = 'data;tipo;valor;status\n2026-05-29;normal;2000;completed\n29/05/2026;noturno;2400;paid\n';
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'template_plantoes.csv';
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
   return (
     <>
       <div className="screen content-screen">
@@ -1276,6 +1404,62 @@ function Plantoes() {
             <span />
             <span />
           </button>
+        </div>
+
+        <div className="surface-card section stack">
+          <div className="kpi-label">Importação CSV</div>
+          <div className="plantoes-filter-row">
+            <input
+              className="input"
+              type="file"
+              accept=".csv,text/csv"
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                if (file) void onCsvFile(file);
+              }}
+            />
+            <button className="btn-secondary" onClick={downloadTemplate}>Baixar template</button>
+          </div>
+          {csvHeaders.length > 0 && (
+            <>
+              <div className="plantoes-filter-row">
+                <select className="select" value={mappingDate} onChange={(e) => setMappingDate(e.target.value)}>
+                  {csvHeaders.map((h) => <option key={h} value={h}>Data: {h}</option>)}
+                </select>
+                <select className="select" value={mappingType} onChange={(e) => setMappingType(e.target.value)}>
+                  {csvHeaders.map((h) => <option key={h} value={h}>Tipo: {h}</option>)}
+                </select>
+              </div>
+              <div className="plantoes-filter-row">
+                <select className="select" value={mappingValue} onChange={(e) => setMappingValue(e.target.value)}>
+                  {csvHeaders.map((h) => <option key={h} value={h}>Valor: {h}</option>)}
+                </select>
+                <select className="select" value={mappingStatus} onChange={(e) => setMappingStatus(e.target.value)}>
+                  {csvHeaders.map((h) => <option key={h} value={h}>Status: {h}</option>)}
+                </select>
+              </div>
+              <div className="shifts-table">
+                <div className="shifts-row shifts-head">
+                  <div>{mappingDate}</div>
+                  <div>{mappingType}</div>
+                  <div>{mappingValue}</div>
+                  <div>{mappingStatus}</div>
+                </div>
+                {csvRows.slice(0, 10).map((row, idx) => (
+                  <div key={`csv-preview-${idx}`} className="shifts-row">
+                    <div>{row[mappingDate] ?? '-'}</div>
+                    <div>{row[mappingType] ?? '-'}</div>
+                    <div>{row[mappingValue] ?? '-'}</div>
+                    <div>{row[mappingStatus] ?? '-'}</div>
+                  </div>
+                ))}
+              </div>
+              <button className="btn-main" onClick={() => void importCsv()} disabled={isImporting}>
+                {isImporting ? 'Importando...' : 'Importar CSV'}
+              </button>
+            </>
+          )}
+          {csvFeedback && <div className="shifts-empty">{csvFeedback}</div>}
         </div>
 
         <div className="surface-card section stack">
