@@ -300,6 +300,16 @@ function Onboarding() {
             is_active: true
           });
         }
+        if (selectedObjectives.includes('viagem') && viagemQuantidade > 0 && viagemCusto > 0) {
+          await goalsRepository.createGoal({
+            name: 'Viagem',
+            annual_target_value: viagemQuantidade * viagemCusto,
+            already_saved_value: 0,
+            target_date: yearEndDate(),
+            category: 'outro',
+            is_active: true
+          });
+        }
         if (selectedObjectives.includes('congresso') && congressoQuantidade > 0 && congressoCusto > 0) {
           await goalsRepository.createGoal({
             name: 'Congresso',
